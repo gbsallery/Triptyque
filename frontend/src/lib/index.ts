@@ -6,3 +6,5 @@ export { default as DevicePreview } from './DevicePreview.svelte';
 export { default as MeuralFrame } from './MeuralFrame.svelte';
 export * from './health';
 export * from './order';
+export { default as LibraryItemDialog } from './LibraryItemDialog.svelte';
+export { default as MetadataOverview } from './MetadataOverview.svelte';

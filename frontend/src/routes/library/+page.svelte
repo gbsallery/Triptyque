@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, collectionsOf, filterLibrary, type LibraryView } from '#lib';
+	import {
+		api,
+		collectionsOf,
+		filterLibrary,
+		LibraryItemDialog,
+		MetadataOverview,
+		type LibraryItem,
+		type LibraryView
+	} from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -11,6 +19,8 @@
 	let query = $state('');
 	let collection = $state<string | null>(null);
 	let error = $state<string | null>(null);
+	let open = $state<LibraryItem | null>(null);
+	let showOverview = $state(false);
 
 	const PAGE = 120;
 	let shown = $state(PAGE);
@@ -80,6 +90,14 @@
 		>
 			Refresh
 		</button>
+		<button
+			type="button"
+			class="rounded border border-gray-300 px-3 py-1 text-gray-700 hover:bg-gray-50"
+			aria-expanded={showOverview}
+			onclick={() => (showOverview = !showOverview)}
+		>
+			Metadata
+		</button>
 	</div>
 </div>
 
@@ -109,6 +127,10 @@
 			<a class="underline" href={resolve('/devices')}>Connect your Meural account</a>.
 		{/if}
 	</p>
+{/if}
+
+{#if showOverview && library.items.length > 0}
+	<MetadataOverview />
 {/if}
 
 {#if library.items.length > 0}
@@ -142,26 +164,35 @@
 	<ul class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
 		{#each visible as item (item.id)}
 			<li class="min-w-0">
-				<div class="relative aspect-square overflow-hidden rounded bg-gray-100">
-					<img
-						src={`/api/library/thumbs/${item.id}`}
-						alt=""
-						loading="lazy"
-						class="h-full w-full object-cover"
-						onerror={(e) => e.currentTarget.classList.add('invisible')}
-					/>
-					{#if item.type === 'video'}
-						<span
-							class="absolute top-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white"
-						>
-							Video
-						</span>
-					{/if}
-				</div>
-				<p class="mt-1.5 truncate text-sm font-medium" title={item.title ?? ''}>
-					{item.title ?? 'Untitled'}
-				</p>
-				<p class="truncate text-xs text-gray-500" title={item.artist ?? ''}>{item.artist ?? '—'}</p>
+				<button
+					type="button"
+					class="block w-full text-left"
+					onclick={() => (open = item)}
+					aria-label={`Details of ${item.title ?? 'Untitled'}`}
+				>
+					<div class="relative aspect-square overflow-hidden rounded bg-gray-100">
+						<img
+							src={`/api/library/thumbs/${item.id}`}
+							alt=""
+							loading="lazy"
+							class="h-full w-full object-cover"
+							onerror={(e) => e.currentTarget.classList.add('invisible')}
+						/>
+						{#if item.type === 'video'}
+							<span
+								class="absolute top-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white"
+							>
+								Video
+							</span>
+						{/if}
+					</div>
+					<p class="mt-1.5 truncate text-sm font-medium" title={item.title ?? ''}>
+						{item.title ?? 'Untitled'}
+					</p>
+					<p class="truncate text-xs text-gray-500" title={item.artist ?? ''}>
+						{item.artist ?? '—'}
+					</p>
+				</button>
 			</li>
 		{/each}
 	</ul>
@@ -170,4 +201,8 @@
 	{/if}
 {:else if library.status === 'ready'}
 	<p class="mt-6 text-gray-600">Nothing in the library yet.</p>
+{/if}
+
+{#if open}
+	<LibraryItemDialog item={open} onclose={() => (open = null)} />
 {/if}

@@ -141,6 +141,15 @@ fun Application.configureRouting(
                     library.refresh()
                     call.respond(HttpStatusCode.Accepted, library.view())
                 }
+                get("/metadata") { call.respond(library.metadata()) }
+                get("/items/{id}") {
+                    val detail = call.parameters["id"]?.toLongOrNull()?.let { library.detail(it) }
+                    if (detail == null) {
+                        call.respond(HttpStatusCode.NotFound, ApiError("No such item in the library"))
+                    } else {
+                        call.respond(detail)
+                    }
+                }
                 get("/thumbs/{id}") {
                     val id = call.parameters["id"]?.toLongOrNull()
                     val jpeg = id?.let { library.thumbnail(it) }

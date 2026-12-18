@@ -30,3 +30,17 @@ data class LibraryView(
     val error: String? = null,
     val items: List<LibraryItem>,
 )
+
+/** One piece of metadata, e.g. "Category names": ["Landscape", "Baroque and Rococo"]. */
+@Serializable
+data class MetadataField(val key: String, val label: String, val values: List<String>)
+
+@Serializable
+data class LibraryItemDetail(val item: LibraryItem, val metadata: List<MetadataField>)
+
+/** How many of the library's items have a field, how varied it is, and its commonest values with counts. */
+@Serializable
+data class FieldCoverage(val key: String, val label: String, val items: Int, val distinct: Int, val common: List<String>)
+
+@Serializable
+data class MetadataOverview(val items: Int, val fields: List<FieldCoverage>)

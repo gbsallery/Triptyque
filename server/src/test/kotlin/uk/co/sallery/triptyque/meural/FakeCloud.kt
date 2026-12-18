@@ -170,6 +170,8 @@ class FakeCloud(
 
         fun libraryItem(id: Long, name: String, artist: String? = null) =
             """{"id":$id,"name":"$name","artistName":${artist?.let { "\"$it\"" } ?: "null"},"author":"None",""" +
-                """"year":"2022","type":"image","orientation":"landscape","image":"https://img.test/items/$id.jpeg"}"""
+                """"year":"2022","type":"image","orientation":"landscape","image":"https://img.test/items/$id.jpeg",""" +
+                """"categoryNames":${if (artist != null) "[\"Painting\",\"Impressionism\"]" else "[]"},"medium":null,""" +
+                """"isPublic":${artist != null},"description":"   ","originalWidth":4000}"""
     }
 }

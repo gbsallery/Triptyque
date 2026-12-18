@@ -16,6 +16,7 @@ import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /** The parts of a Meural canvas (device) record that Triptyque uses. */
 @Serializable
@@ -113,17 +114,23 @@ class MeuralClient(
         }
     }
 
-    suspend fun item(accessToken: String, id: Long): MeuralItem {
+    suspend fun item(accessToken: String, id: Long): MeuralItem = itemJson(accessToken, id).toMeuralItem()
+
+    /** Everything Meural says about an item, as it says it. */
+    suspend fun itemJson(accessToken: String, id: Long): JsonObject {
         val response = authorisedGet("/items/$id", accessToken)
         if (response.status == HttpStatusCode.NotFound) throw MeuralException("Meural has no item $id")
         if (!response.status.isSuccess()) {
             throw MeuralException("Meural item $id failed: ${response.status} ${response.bodyAsText().take(200)}")
         }
-        return response.body<Single<MeuralItem>>().data
+        return response.body<Single<JsonObject>>().data
     }
 
-    /** One page of items from a list endpoint such as `/user/items` or `/galleries/{id}/items`. */
-    suspend fun itemPage(accessToken: String, path: String, page: Int, pageSize: Int = PAGE_SIZE): Page<MeuralItem> =
+    /**
+     * One page of items from a list endpoint such as `/user/items` or `/galleries/{id}/items`, as Meural
+     * sent them (see [toMeuralItem] for the fields this app uses).
+     */
+    suspend fun itemPage(accessToken: String, path: String, page: Int, pageSize: Int = PAGE_SIZE): Page<JsonObject> =
         listPage(accessToken, path, page, pageSize)
 
     suspend fun userGalleries(accessToken: String): List<MeuralGallery> {
@@ -171,3 +178,8 @@ class MeuralClient(
         const val PAGE_SIZE = 100
     }
 }
+
+private val lenient = Json { ignoreUnknownKeys = true }
+
+/** The fields of a Meural item this app uses. */
+fun JsonObject.toMeuralItem(): MeuralItem = lenient.decodeFromJsonElement(MeuralItem.serializer(), this)

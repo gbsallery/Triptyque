@@ -5,12 +5,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonObject
 import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.dao.CachedLibraryItem
 import uk.co.sallery.triptyque.dao.LibrarySnapshot
 import uk.co.sallery.triptyque.dao.LibraryStore
 import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.meural.MeuralItem
+import uk.co.sallery.triptyque.meural.toMeuralItem
+import uk.co.sallery.triptyque.models.LibraryItemDetail
+import uk.co.sallery.triptyque.models.MetadataOverview
 import uk.co.sallery.triptyque.models.LibraryItem
 import uk.co.sallery.triptyque.models.LibraryProgress
 import uk.co.sallery.triptyque.models.LibraryView
@@ -85,6 +89,19 @@ class Library(
         return made
     }
 
+    /** Everything known about one item: from the cache, or from Meural if the cache predates keeping it. */
+    suspend fun detail(id: Long): LibraryItemDetail? {
+        val cached = (snapshot?.items ?: partial.values).firstOrNull { it.item.id == id } ?: return null
+        val raw = cached.raw ?: devices.withMeural { itemJson(it, id) }.withoutLinks()
+        return LibraryItemDetail(cached.item, metadataOf(raw, cached.item.collections))
+    }
+
+    /** Which metadata fields the library's items have, and how often (see [overview]). */
+    fun metadata(): MetadataOverview {
+        val items = snapshot?.items ?: partial.values.toList()
+        return overview(items.map { metadataOf(it.raw ?: JsonObject(emptyMap()), it.item.collections) })
+    }
+
     private fun isStale(s: LibrarySnapshot) =
         Duration.ofSeconds(clock.instant().epochSecond - s.updatedAt) > MAX_AGE
 
@@ -104,10 +121,11 @@ class Library(
                     expected += body.count ?: body.data.size
                     counted = true
                 }
-                for (item in body.data) {
+                for (raw in body.data) {
+                    val item = raw.toMeuralItem()
                     val existing = found[item.id]
                     found[item.id] = if (existing == null) {
-                        CachedLibraryItem(item.toLibraryItem(listOf(name)), item.image)
+                        CachedLibraryItem(item.toLibraryItem(listOf(name)), item.image, raw.withoutLinks())
                     } else {
                         existing.copy(item = existing.item.copy(collections = (existing.item.collections + name).distinct()))
                     }

@@ -5,7 +5,10 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import uk.co.sallery.triptyque.dao.CredentialStore
+import uk.co.sallery.triptyque.dao.CachedLibraryItem
+import uk.co.sallery.triptyque.dao.LibrarySnapshot
 import uk.co.sallery.triptyque.dao.LibraryStore
+import uk.co.sallery.triptyque.models.LibraryItem
 import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.meural.FakeCloud
 import java.awt.image.BufferedImage
@@ -108,5 +111,44 @@ class LibraryTest {
 
         library.thumbnail(1)
         assertEquals(1, downloads)
+    }
+
+    @Test
+    fun `an item's metadata comes from the cache, and the overview covers the library`() = runTest {
+        signIn()
+        val library = library()
+        library.refresh().join()
+        val lookupsBefore = cloud.itemLookups.size
+
+        val degas = assertNotNull(library.detail(5))
+        val fields = degas.metadata.associate { it.key to it.values }
+        assertEquals(listOf("Meural Sampler"), fields["collections"])
+        assertEquals(listOf("Painting", "Impressionism"), fields["categoryNames"])
+        assertEquals(null, fields["image"], "image links aren't metadata")
+        assertEquals(null, fields["medium"], "empty fields are left out")
+        assertEquals(lookupsBefore, cloud.itemLookups.size, "no Meural call needed")
+        assertNull(library.detail(999))
+
+        val overview = library.metadata()
+        assertEquals(5, overview.items)
+        val categories = overview.fields.first { it.key == "categoryNames" }
+        assertEquals(1, categories.items)
+        assertEquals(5, overview.fields.first { it.key == "name" }.items)
+    }
+
+    @Test
+    fun `an older cache without metadata asks Meural`() = runTest {
+        signIn()
+        LibraryStore(dir).save(
+            LibrarySnapshot(
+                cloud.clock.instant().epochSecond,
+                listOf(CachedLibraryItem(LibraryItem(7, "Old", null, null, "image", null, listOf("Your uploads")), null)),
+            ),
+        )
+
+        val detail = assertNotNull(library().detail(7))
+
+        assertEquals(listOf(7L), cloud.itemLookups)
+        assertTrue(detail.metadata.any { it.key == "author" })
     }
 }

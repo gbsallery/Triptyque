@@ -96,6 +96,23 @@ export type Diagnostics = {
 	canvases: CanvasHealth[];
 };
 
+/** One piece of metadata, e.g. "Category names": ["Landscape", "Baroque and Rococo"]. */
+export type MetadataField = { key: string; label: string; values: string[] };
+
+export type LibraryItemDetail = { item: LibraryItem; metadata: MetadataField[] };
+
+export type FieldCoverage = {
+	key: string;
+	label: string;
+	/** How many items have this field. */
+	items: number;
+	distinct: number;
+	/** Commonest values, with counts, e.g. "Painting (120)". */
+	common: string[];
+};
+
+export type MetadataOverview = { items: number; fields: FieldCoverage[] };
+
 /** Result of a sign-in step: connected, or NETGEAR wants a verification code. */
 export type ConnectResult =
 	| { status: 'connected'; devices: Device[] }
