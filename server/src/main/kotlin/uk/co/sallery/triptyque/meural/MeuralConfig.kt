@@ -1,4 +1,4 @@
-package triptyque.meural
+package uk.co.sallery.triptyque.meural
 
 /**
  * Settings for talking to the Netgear Meural API.

@@ -20,3 +20,6 @@ local.properties
 
 # OS
 .DS_Store
+
+# Editor config other than IntelliJ: not used here
+.vscode/

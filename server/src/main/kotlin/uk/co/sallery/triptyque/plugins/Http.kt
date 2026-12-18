@@ -1,4 +1,4 @@
-package triptyque.plugins
+package uk.co.sallery.triptyque.plugins
 
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod

@@ -1,4 +1,4 @@
-package triptyque
+package uk.co.sallery.triptyque
 
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText

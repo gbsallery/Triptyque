@@ -1,10 +1,10 @@
-package triptyque
+package uk.co.sallery.triptyque
 
 import io.ktor.server.application.Application
-import triptyque.meural.MeuralConfig
-import triptyque.plugins.configureHttp
-import triptyque.plugins.configureRouting
-import triptyque.plugins.configureSerialization
+import uk.co.sallery.triptyque.meural.MeuralConfig
+import uk.co.sallery.triptyque.plugins.configureHttp
+import uk.co.sallery.triptyque.plugins.configureRouting
+import uk.co.sallery.triptyque.plugins.configureSerialization
 
 fun main(args: Array<String>): Unit = io.ktor.server.netty.EngineMain.main(args)
 

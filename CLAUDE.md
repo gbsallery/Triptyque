@@ -2,7 +2,7 @@
 
 See README.md for layout, commands and prerequisites.
 
-- Kotlin server in `server/` (Ktor, package `triptyque`). Layering follows `../clear`: `plugins/` (Ktor setup and routing),
+- Kotlin server in `server/` (Ktor, package `uk.co.sallery.triptyque`). Layering follows `../clear`: `plugins/` (Ktor setup and routing),
   `logic/` (behaviour), `models/` (serialisable data), `dao/` (persistence), plus `meural/` for the Meural API client.
 - All server routes live under `/api`; the SvelteKit dev server proxies `/api` to `localhost:8080`.
 - Dependency versions live in `gradle/libs.versions.toml`.

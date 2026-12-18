@@ -4,7 +4,7 @@ plugins {
     alias(libs.plugins.ktor)
 }
 
-group = "triptyque"
+group = "uk.co.sallery"
 version = "0.0.1"
 
 kotlin {
