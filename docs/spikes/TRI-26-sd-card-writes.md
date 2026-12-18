@@ -10,6 +10,13 @@
   A postcard is shown, not stored: afterwards the SD card (`get_frame_items_by_gallery_json/1/`) still held
   its 2 videos, `free_space` was unchanged (3727 MB), the galleries were unchanged, and `galleryStatus` still
   reported the item the schedule had sent.
+- **Postcards do show.** At 22:52 a Yorkshire landscape (`_DSC5689`, a 25 KB thumbnail) sent to
+  `POST /remote/postcard` (no trailing slash) appeared on the middle canvas while the other two kept
+  their scheduled Morocco photos (seen in the room). Two earlier sends of the Morocco portrait to
+  `/remote/postcard/` (with the slash) also answered "ready", but nobody saw them: the first while nobody
+  was in the room, the second perhaps mistaken for a scheduled Morocco photo, though the canvas then
+  reported its scheduled item. Use the address without the slash, as Home Assistant's Meural integration
+  does.
 - **No upload endpoint.** A GET of a POST-only endpoint answers without acting ("This is not a post request"
   for `postcard/`), so GETs could look for others safely:
   - top-level names (`upload`, `upload_file`, `upload_image`, `upload_video`, `upload_sdcard`, `sdcard`,
