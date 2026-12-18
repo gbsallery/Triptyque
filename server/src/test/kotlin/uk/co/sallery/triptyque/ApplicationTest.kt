@@ -15,11 +15,13 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.meural.FakeCloud
 import uk.co.sallery.triptyque.meural.FakeCloud.Flow
@@ -43,7 +45,14 @@ class ApplicationTest {
     private val canvasRequests = mutableListOf<String>()
     private val canvases = MockEngine { request ->
         canvasRequests += "${request.url.host} ${request.url.encodedPath}"
-        respond("""{"status":"pass","response":"ok"}""")
+        when {
+            // Canvas 2 is asleep on the local network; canvas 1 says it is showing item 555.
+            request.url.host == "10.0.0.2" -> throw java.io.IOException("timed out")
+            request.url.encodedPath.endsWith("get_gallery_status_json/") -> respond(
+                """{"status":"pass","response":{"current_gallery":"7","current_item":"555","current_gallery_name":"Impressionists"}}""",
+            )
+            else -> respond("""{"status":"pass","response":"ok"}""")
+        }
     }
 
     private fun ApplicationTestBuilder.app() = application {
@@ -53,6 +62,7 @@ class ApplicationTest {
             devices = devices,
             rooms = Rooms(RoomStore(dataDir)),
             control = Control(devices, LocalMeural(canvases)),
+            nowShowing = NowShowingService(devices, LocalMeural(canvases), cloud.clock),
         )
     }
 
@@ -204,11 +214,11 @@ class ApplicationTest {
         app()
         signIn("secret")
 
-        assertEquals(HttpStatusCode.NoContent, client.post("/api/devices/2/swipe/right").status)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/devices/1/swipe/right").status)
         assertEquals(HttpStatusCode.NoContent, client.post("/api/devices/1/swipe/UP").status)
 
         assertEquals(
-            listOf("10.0.0.2 /remote/control_command/set_key/right/", "10.0.0.1 /remote/control_command/set_key/up/"),
+            listOf("10.0.0.1 /remote/control_command/set_key/right/", "10.0.0.1 /remote/control_command/set_key/up/"),
             canvasRequests,
         )
     }
@@ -221,5 +231,56 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.BadRequest, client.post("/api/devices/2/swipe/sideways").status)
         assertEquals(HttpStatusCode.NotFound, client.post("/api/devices/99/swipe/left").status)
         assertEquals(emptyList(), canvasRequests)
+    }
+
+    @Test
+    fun `an unreachable canvas makes a swipe fail clearly`() = testApplication {
+        app()
+        signIn("secret")
+
+        val response = client.post("/api/devices/2/swipe/left")
+
+        assertEquals(HttpStatusCode.GatewayTimeout, response.status)
+        assertContains(response.bodyAsText(), "Right: Couldn't reach the canvas at 10.0.0.2")
+    }
+
+    @Test
+    fun `now showing asks the canvas first and returns the artwork's text`() = testApplication {
+        app()
+        signIn("secret")
+
+        val response = client.get("/api/devices/1/now-showing")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = Json.parseToJsonElement(response.bodyAsText()).jsonObject
+        assertEquals("frame", body["source"]!!.jsonPrimitive.content)
+        assertEquals("Impressionists", body["galleryName"]!!.jsonPrimitive.content)
+        val artwork = body["artwork"]!!.jsonObject
+        assertEquals("Item 555", artwork["title"]!!.jsonPrimitive.content)
+        assertEquals("Edgar Degas", artwork["artist"]!!.jsonPrimitive.content)
+        assertEquals("About [Degas](https://my.meural.com/artists/98).", artwork["description"]!!.jsonPrimitive.content)
+        assertNull(artwork["dimensions"]!!.jsonPrimitive.contentOrNull, "\"None\" is treated as missing")
+    }
+
+    @Test
+    fun `now showing falls back to Meural's last report when the canvas doesn't answer`() = testApplication {
+        app()
+        signIn("secret")
+
+        val body = Json.parseToJsonElement(client.get("/api/devices/2/now-showing").bodyAsText()).jsonObject
+
+        assertEquals("cloud", body["source"]!!.jsonPrimitive.content)
+        assertEquals("Item 200", body["artwork"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `artwork details are cached`() = testApplication {
+        app()
+        signIn("secret")
+
+        client.get("/api/devices/1/now-showing")
+        client.get("/api/devices/1/now-showing")
+
+        assertEquals(listOf(555L), cloud.itemLookups)
     }
 }

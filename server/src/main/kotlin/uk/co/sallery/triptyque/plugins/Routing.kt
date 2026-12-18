@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.NotConnectedException
+import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.RoomException
 import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.logic.UnknownDeviceException
@@ -37,7 +38,7 @@ data class Status(val name: String, val status: String)
 
 private val log = LoggerFactory.getLogger("uk.co.sallery.triptyque.Routing")
 
-fun Application.configureRouting(devices: Devices, rooms: Rooms, control: Control) {
+fun Application.configureRouting(devices: Devices, rooms: Rooms, control: Control, nowShowing: NowShowingService) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<MeuralAuthException> { call, e -> call.respond(HttpStatusCode.Unauthorized, ApiError(e.message!!)) }
@@ -96,6 +97,15 @@ fun Application.configureRouting(devices: Devices, rooms: Rooms, control: Contro
                     return@put
                 }
                 call.respond(rooms.assign(deviceId, call.receive<RoomAssignment>().roomId))
+            }
+
+            get("/devices/{deviceId}/now-showing") {
+                val deviceId = call.parameters["deviceId"]?.toLongOrNull()
+                if (deviceId == null) {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("Device ids are numbers"))
+                    return@get
+                }
+                call.respond(nowShowing.nowShowing(deviceId))
             }
 
             post("/devices/{deviceId}/swipe/{direction}") {

@@ -8,6 +8,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -44,6 +45,27 @@ data class MeuralFrameStatus(
     val sleep: Boolean? = null,
 )
 
+/** An artwork (or photo, or video) in the Meural library. Text fields may contain Markdown. */
+@Serializable
+data class MeuralItem(
+    val id: Long,
+    val name: String? = null,
+    val artistName: String? = null,
+    val author: String? = null,
+    val year: String? = null,
+    val medium: String? = null,
+    val dimensions: String? = null,
+    val copyright: String? = null,
+    val description: String? = null,
+    /** "image" or "video" (a video is an animated GIF). */
+    val type: String? = null,
+    /** Signed URL of the displayable image; expires after a few hours. */
+    val image: String? = null,
+)
+
+@Serializable
+private data class Single<T>(val data: T)
+
 @Serializable
 private data class Page<T>(val data: List<T> = emptyList(), val isLast: Boolean? = true)
 
@@ -69,17 +91,7 @@ class MeuralClient(
         val devices = mutableListOf<MeuralDevice>()
         var page = 1
         while (true) {
-            val response = http.get(url("/user/devices")) {
-                header(HttpHeaders.Authorization, "Token $accessToken")
-                header(HttpHeaders.Accept, "application/json")
-                header("x-meural-api-version", "4")
-                header("x-meural-source-platform", "web")
-                parameter("count", PAGE_SIZE)
-                parameter("page", page)
-            }
-            if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
-                throw MeuralAuthException("Meural rejected the access token")
-            }
+            val response = authorisedGet("/user/devices", accessToken, mapOf("count" to PAGE_SIZE, "page" to page))
             if (!response.status.isSuccess()) {
                 throw MeuralException("Meural list devices failed: ${response.status} ${response.bodyAsText().take(200)}")
             }
@@ -88,6 +100,29 @@ class MeuralClient(
             if (body.isLast != false || body.data.isEmpty()) return devices
             page++
         }
+    }
+
+    suspend fun item(accessToken: String, id: Long): MeuralItem {
+        val response = authorisedGet("/items/$id", accessToken)
+        if (response.status == HttpStatusCode.NotFound) throw MeuralException("Meural has no item $id")
+        if (!response.status.isSuccess()) {
+            throw MeuralException("Meural item $id failed: ${response.status} ${response.bodyAsText().take(200)}")
+        }
+        return response.body<Single<MeuralItem>>().data
+    }
+
+    private suspend fun authorisedGet(path: String, accessToken: String, query: Map<String, Any> = emptyMap()): HttpResponse {
+        val response = http.get(url(path)) {
+            header(HttpHeaders.Authorization, "Token $accessToken")
+            header(HttpHeaders.Accept, "application/json")
+            header("x-meural-api-version", "4")
+            header("x-meural-source-platform", "web")
+            query.forEach { (k, v) -> parameter(k, v) }
+        }
+        if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
+            throw MeuralAuthException("Meural rejected the access token")
+        }
+        return response
     }
 
     private companion object {

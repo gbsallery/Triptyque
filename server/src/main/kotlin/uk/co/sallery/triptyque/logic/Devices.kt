@@ -6,6 +6,8 @@ import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.MeuralCredentials
 import uk.co.sallery.triptyque.meural.MeuralAuthException
 import uk.co.sallery.triptyque.meural.MeuralClient
+import uk.co.sallery.triptyque.meural.MeuralDevice
+import uk.co.sallery.triptyque.meural.MeuralItem
 import uk.co.sallery.triptyque.meural.NetgearAuth
 import uk.co.sallery.triptyque.meural.PendingChallenge
 import uk.co.sallery.triptyque.meural.SignInOutcome
@@ -53,17 +55,28 @@ class Devices(
         return complete(challenge.username, challenge.trustId, netgear.answer(challenge, code.trim()))
     }
 
-    suspend fun list(): List<Device> {
+    suspend fun list(): List<Device> = meuralDevices().map { it.toDevice() }
+
+    /** The account's canvases as Meural reports them, including fields the UI doesn't see. */
+    suspend fun meuralDevices(): List<MeuralDevice> = withToken { meural.devices(it) }
+
+    /** Details of one artwork in the Meural library. */
+    suspend fun item(id: Long): MeuralItem = withToken { meural.item(it, id) }
+
+    /**
+     * Runs [call] with a current access token, refreshing it first if it is about to expire, and once more
+     * if Meural rejects it anyway.
+     */
+    private suspend fun <T> withToken(call: suspend (String) -> T): T {
         var credentials = store.load() ?: throw NotConnectedException()
         if (credentials.expiresAt <= clock.instant().epochSecond + EXPIRY_MARGIN_SECONDS) {
             credentials = refresh(credentials)
         }
-        val devices = try {
-            meural.devices(credentials.accessToken)
+        return try {
+            call(credentials.accessToken)
         } catch (_: MeuralAuthException) {
-            meural.devices(refresh(credentials).accessToken)
+            call(refresh(credentials).accessToken)
         }
-        return devices.map { it.toDevice() }
     }
 
     fun disconnect() = store.clear()

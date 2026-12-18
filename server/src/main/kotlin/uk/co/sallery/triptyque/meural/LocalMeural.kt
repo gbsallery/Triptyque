@@ -17,6 +17,9 @@ import kotlinx.serialization.json.contentOrNull
 /** A direction the Canvas understands as a swipe (the same as its gesture sensor or remote). */
 enum class Swipe { LEFT, RIGHT, UP, DOWN }
 
+/** What a canvas says it is showing right now. */
+data class GalleryStatus(val currentItem: Long?, val currentGallery: Long?, val galleryName: String?)
+
 /** The canvas could not be reached on the local network, or refused the command. */
 class LocalMeuralException(message: String) : Exception(message)
 
@@ -37,6 +40,37 @@ class LocalMeural(engine: HttpClientEngine = CIO.create(), timeoutMillis: Long =
     suspend fun swipe(ip: String, direction: Swipe) {
         command(ip, "control_command/set_key/${direction.name.lowercase()}/")
     }
+
+    /**
+     * Asks the canvas what it is showing. A read, so it is retried once if the canvas drops the connection.
+     */
+    suspend fun galleryStatus(ip: String): GalleryStatus {
+        var last: Exception? = null
+        repeat(2) { attempt ->
+            try {
+                val response = http.get("http://$ip/remote/get_gallery_status_json/") {
+                    if (attempt > 0) header(HttpHeaders.Connection, "close")
+                }
+                val body = Json.parseToJsonElement(response.bodyAsText()) as JsonObject
+                if (!response.status.isSuccess() || body.string("status") != "pass") {
+                    throw LocalMeuralException("The canvas at $ip didn't report its status")
+                }
+                val status = body["response"] as? JsonObject ?: JsonObject(emptyMap())
+                return GalleryStatus(
+                    currentItem = status.string("current_item")?.toLongOrNull(),
+                    currentGallery = status.string("current_gallery")?.toLongOrNull(),
+                    galleryName = status.string("current_gallery_name"),
+                )
+            } catch (e: LocalMeuralException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw LocalMeuralException("Couldn't reach the canvas at $ip on the local network (${last?.message})")
+    }
+
+    private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
 
     private suspend fun command(ip: String, path: String) {
         val response = try {

@@ -20,7 +20,14 @@
 {#snippet grid(devices: NonNullable<typeof data.devices>)}
 	<ul class="grid grid-cols-1 items-center gap-10 sm:grid-cols-2 md:grid-cols-3">
 		{#each devices as device (device.id)}
-			<li><DevicePreview {device} controls onswiped={refreshSoon} /></li>
+			<li class="self-start">
+				<DevicePreview
+					{device}
+					controls
+					nowShowing={data.nowShowing[device.id]}
+					onswiped={refreshSoon}
+				/>
+			</li>
 		{/each}
 	</ul>
 {/snippet}

@@ -42,4 +42,19 @@ class LocalMeuralTest {
         val error = assertFailsWith<LocalMeuralException> { LocalMeural(engine).swipe("10.0.0.5", Swipe.DOWN) }
         assertEquals("Couldn't reach the canvas at 10.0.0.5 on the local network", error.message)
     }
+
+    @Test
+    fun `gallery status is read and retried once on a dropped connection`() = runTest {
+        var calls = 0
+        val engine = MockEngine {
+            calls++
+            if (calls == 1) throw IOException("connection reset")
+            respond("""{"status":"pass","response":{"current_gallery":"79421","current_item":"10863","current_gallery_name":"Louvre"}}""")
+        }
+
+        val status = LocalMeural(engine).galleryStatus("10.0.0.5")
+
+        assertEquals(GalleryStatus(10863, 79421, "Louvre"), status)
+        assertEquals(2, calls)
+    }
 }

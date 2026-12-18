@@ -16,6 +16,29 @@ export type Device = {
 	fillMode?: string | null;
 };
 
+/** An artwork in the Meural library, with its background text. */
+export type Artwork = {
+	id: number;
+	title: string | null;
+	artist: string | null;
+	year: string | null;
+	medium: string | null;
+	dimensions: string | null;
+	copyright: string | null;
+	/** Background text, in Markdown. */
+	description: string | null;
+	/** "image" or "video"; a video's image is an animated GIF. */
+	type: string | null;
+	image: string | null;
+};
+
+/** What a canvas is showing; `source` says whether the canvas itself answered or Meural's last report was used. */
+export type NowShowing = {
+	source: 'frame' | 'cloud';
+	galleryName: string | null;
+	artwork: Artwork | null;
+};
+
 /** Result of a sign-in step: connected, or NETGEAR wants a verification code. */
 export type ConnectResult =
 	| { status: 'connected'; devices: Device[] }

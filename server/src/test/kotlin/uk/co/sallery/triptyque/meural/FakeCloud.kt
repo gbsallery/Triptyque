@@ -120,11 +120,24 @@ class FakeCloud(
     }
 
     private fun MockRequestHandleScope.meural(path: String, authorization: String?, page: String?) = when {
-        path != "/v1/user/devices" -> fail(HttpStatusCode.NotFound, "{}")
         authorization?.removePrefix("Token ") !in validAccessTokens ->
             fail(HttpStatusCode.Unauthorized, """{"detail":"Invalid token."}""")
-        else -> ok(devicePages[page!!.toInt() - 1])
+        path == "/v1/user/devices" -> ok(devicePages[page!!.toInt() - 1])
+        path.startsWith("/v1/items/") -> {
+            val id = path.removePrefix("/v1/items/").toLong()
+            itemLookups += id
+            ok(
+                """{"count":null,"message":"","data":{"id":$id,"name":"Item $id","artistName":null,"author":"Edgar Degas",""" +
+                    """"year":"c. 1879","medium":"Oil on canvas","dimensions":"None","copyright":null,""" +
+                    """"description":"About [Degas](https://my.meural.com/artists/98).","type":"image",""" +
+                    """"image":"https://img.test/items/$id.jpeg"},"isLast":null,"isPaginated":false}""",
+            )
+        }
+        else -> fail(HttpStatusCode.NotFound, "{}")
     }
+
+    /** Item ids looked up on Meural, in order. */
+    val itemLookups = mutableListOf<Long>()
 
     fun netgear() = NetgearAuth(config, engine, clock)
     fun meural() = MeuralClient(config, engine)
