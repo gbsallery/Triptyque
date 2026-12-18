@@ -8,6 +8,10 @@ description: Pick up the next Triptyque YouTrack card from the TRI Backlog, in p
 Run this whenever there is nothing else in progress. One invocation handles cards one at a time until
 the Backlog has nothing workable, then stops and reports.
 
+**Re-query after every card.** New cards are often added while one is being worked, and priorities can
+change. After finishing (or questioning, or getting blocked on) a card, go straight back to step 1 and
+search again: never work from a list fetched before the last card, and never wait before re-checking.
+
 ## 1. Find candidate cards
 
 Search YouTrack (`mcp__youtrack__search_issues`, return fields `Priority`, `Stage`, `Assignee`):
@@ -68,13 +72,16 @@ If you get stuck partway (blocked on a credential, a device, or a decision), lea
 Some cards need things only the user can supply: Meural account credentials, real devices on the
 network, sudo. Those count as blocking questions, not reasons to invent values.
 
-## 5. Finish
+## 5. Next card, or finish
 
-When no workable cards remain, report briefly: cards completed (→ Review), cards given questions,
-cards blocked in Develop. Then stop.
+Go back to step 1 immediately and search again. Only when a fresh search finds nothing workable
+(empty Backlog, or every card is waiting on an answer) report briefly: cards completed (→ Review),
+cards given questions, cards blocked in Develop. Then stop.
 
 ## Running it when idle
 
 A skill can't wake itself. To keep it running in an open session, use `/loop /work-backlog`
-(self-paced) or `/loop 30m /work-backlog`. When a pass finds nothing workable, choose a long
-wait (20–30 minutes) before the next check.
+(self-paced). A pass only ends once a fresh search finds nothing workable, so the loop's wait applies
+only to an idle backlog: then choose a long wait (20–30 minutes) before the next check. Also run a
+pass straight away, without waiting for the loop, whenever other work (such as a card the user asked
+for directly) finishes.
