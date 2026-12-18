@@ -126,6 +126,36 @@ export type CanvasNetwork = {
 	canForget: boolean;
 };
 
+export type PhotoprismStatus = { connected: boolean; url: string | null };
+
+export type PhotoprismAlbum = {
+	uid: string;
+	type: string;
+	title: string;
+	description: string | null;
+	photoCount: number;
+	thumb: string | null;
+};
+
+export type PhotoprismCollectionType = { type: string; label: string; albums: PhotoprismAlbum[] };
+export type PhotoprismCollections = { types: PhotoprismCollectionType[] };
+
+export type PhotoprismPhoto = {
+	uid: string;
+	type: string;
+	title: string | null;
+	takenAt: string | null;
+	hash: string | null;
+	width: number;
+	height: number;
+};
+
+export type PhotoprismAlbumPage = {
+	album: PhotoprismAlbum;
+	photos: PhotoprismPhoto[];
+	nextOffset: number | null;
+};
+
 export type PickOrder = 'in-order' | 'random';
 export type RefreshMode = 'all' | 'one-at-random' | 'oldest';
 

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { api, RoomsManager, type ConnectResult } from '#lib';
+	import { api, PhotoprismConnection, RoomsManager, type ConnectResult } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -174,3 +174,5 @@
 		online service offer a restart. Unplug it for a few seconds instead.
 	</p>
 {/if}
+
+<PhotoprismConnection />

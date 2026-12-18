@@ -5,6 +5,7 @@ import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.DiscoverStore
 import uk.co.sallery.triptyque.dao.LibraryStore
 import uk.co.sallery.triptyque.dao.ThumbnailStore
+import uk.co.sallery.triptyque.dao.PhotoprismStore
 import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.dao.ScheduleStore
 import uk.co.sallery.triptyque.logic.Control
@@ -12,6 +13,8 @@ import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.MeuralFrames
+import uk.co.sallery.triptyque.logic.Photoprism
+import uk.co.sallery.triptyque.photoprism.PhotoprismClient
 import uk.co.sallery.triptyque.logic.Scheduler
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
@@ -61,6 +64,7 @@ fun Application.module() {
             scope = this,
         ),
         scheduler = scheduler,
+        photoprism = Photoprism(PhotoprismStore(dataDir), PhotoprismClient()),
     )
 }
 
@@ -75,8 +79,9 @@ fun Application.triptyque(
     reachability: ReachabilityMonitor,
     discover: Discover,
     scheduler: Scheduler,
+    photoprism: Photoprism,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler)
+    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism)
 }

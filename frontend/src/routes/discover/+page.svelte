@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { api, playlistsById, searchPlaylists, type DiscoverView, type Playlist } from '#lib';
+	import {
+		DiscoverTabs,
+		api,
+		playlistsById,
+		searchPlaylists,
+		type DiscoverView,
+		type Playlist
+	} from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -98,6 +105,8 @@
 		{/each}
 	</ul>
 {/snippet}
+
+<DiscoverTabs current="meural" />
 
 <div class="flex flex-wrap items-baseline justify-between gap-4">
 	<h1 class="text-2xl font-semibold">Discover</h1>

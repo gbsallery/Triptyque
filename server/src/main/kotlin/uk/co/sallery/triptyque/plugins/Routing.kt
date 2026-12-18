@@ -22,7 +22,11 @@ import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Discover
+import uk.co.sallery.triptyque.logic.Photoprism
+import uk.co.sallery.triptyque.logic.PhotoprismNotConnectedException
 import uk.co.sallery.triptyque.logic.ScheduleException
+import uk.co.sallery.triptyque.models.PhotoprismConnect
+import uk.co.sallery.triptyque.photoprism.PhotoprismException
 import uk.co.sallery.triptyque.logic.Scheduler
 import uk.co.sallery.triptyque.models.ScheduleUpdate
 import uk.co.sallery.triptyque.logic.Library
@@ -60,12 +64,17 @@ fun Application.configureRouting(
     reachability: ReachabilityMonitor,
     discover: Discover,
     scheduler: Scheduler,
+    photoprism: Photoprism,
 ) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<MeuralAuthException> { call, e -> call.respond(HttpStatusCode.Unauthorized, ApiError(e.message!!)) }
         exception<RoomException> { call, e ->
             call.respond(if (e.notFound) HttpStatusCode.NotFound else HttpStatusCode.BadRequest, ApiError(e.message!!))
+        }
+        exception<PhotoprismNotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
+        exception<PhotoprismException> { call, e ->
+            call.respond(if (e.unauthorised) HttpStatusCode.Unauthorized else HttpStatusCode.BadRequest, ApiError(e.message!!))
         }
         exception<ScheduleException> { call, e -> call.respond(HttpStatusCode.BadRequest, ApiError(e.message!!)) }
         exception<RefusedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -162,6 +171,24 @@ fun Application.configureRouting(
             }
 
             get("/diagnostics") { call.respond(reachability.view()) }
+
+            route("/photoprism") {
+                get { call.respond(photoprism.status()) }
+                put {
+                    val body = call.receive<PhotoprismConnect>()
+                    call.respond(photoprism.connect(body.url, body.appPassword))
+                }
+                delete {
+                    photoprism.disconnect()
+                    call.respond(photoprism.status())
+                }
+                get("/collections") { call.respond(photoprism.collections()) }
+                get("/albums/{uid}") {
+                    val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
+                    call.respond(photoprism.album(call.parameters["uid"]!!, offset))
+                }
+                get("/thumbs/{hash}") { call.respondJpeg(photoprism.thumbnail(call.parameters["hash"]!!)) }
+            }
 
             route("/schedules") {
                 get { call.respond(scheduler.list()) }

@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.DiscoverStore
 import uk.co.sallery.triptyque.dao.LibraryStore
+import uk.co.sallery.triptyque.dao.PhotoprismStore
 import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.dao.ScheduleStore
 import uk.co.sallery.triptyque.dao.ThumbnailStore
@@ -29,6 +30,9 @@ import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.MeuralFrames
+import uk.co.sallery.triptyque.logic.Photoprism
+import uk.co.sallery.triptyque.photoprism.FakePhotoprism
+import uk.co.sallery.triptyque.photoprism.PhotoprismClient
 import uk.co.sallery.triptyque.logic.Scheduler
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
@@ -97,6 +101,7 @@ class ApplicationTest {
                 this,
                 cloud.clock,
             ),
+            photoprism = Photoprism(PhotoprismStore(dataDir), PhotoprismClient(FakePhotoprism().engine)),
             scheduler = Scheduler(rooms, MeuralFrames(devices), { emptyList() }, ScheduleStore(dataDir), cloud.clock),
             reachability = ReachabilityMonitor(devices, LocalMeural(canvases, connectRetryDelaysMillis = emptyList()), cloud.clock)
                 .also { reachability = it },
@@ -437,5 +442,23 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.BadRequest, bad.status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/schedules/nope").status)
         assertEquals("[]", client.get("/api/schedules/plays").bodyAsText())
+    }
+
+    @Test
+    fun `photoprism can be connected and browsed, and never gives the password back`() = testApplication {
+        app()
+
+        assertEquals(HttpStatusCode.Conflict, client.get("/api/photoprism/collections").status)
+        assertEquals(HttpStatusCode.Unauthorized, sendJson("PUT", "/api/photoprism", """{"url":"photos.test","appPassword":"nope"}""").status)
+
+        val connected = sendJson("PUT", "/api/photoprism", """{"url":"http://photos.test","appPassword":"app-pass"}""")
+        assertEquals(HttpStatusCode.OK, connected.status)
+        assertEquals("""{"connected":true,"url":"http://photos.test"}""", connected.bodyAsText())
+        assertFalse(client.get("/api/photoprism").bodyAsText().contains("app-pass"))
+
+        assertContains(client.get("/api/photoprism/collections").bodyAsText(), "Yorkshire")
+        assertContains(client.get("/api/photoprism/albums/aaaaaaaa01").bodyAsText(), "Photo 3")
+        assertEquals(HttpStatusCode.OK, client.get("/api/photoprism/thumbs/feed0001").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/photoprism/thumbs/feed0099").status)
     }
 }

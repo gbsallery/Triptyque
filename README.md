@@ -80,3 +80,10 @@ Meural shows an item sent from the cloud only for the canvas's *preview duration
 playlists and follow Meural's own scheduler by themselves. While a schedule runs it turns those off and
 sets a one-hour preview, re-sending items before it runs out; switching the schedule off (or moving a
 canvas out of the room) puts the canvas's own settings back.
+
+## Photoprism
+
+The **Devices** page can connect a Photoprism server with an app password (create one in Photoprism under
+Settings → Account → Apps and Devices). It is kept in `~/.triptyque/photoprism.json`, readable only by you, and
+never sent back to the browser. Discover's **Photoprism** tab then browses its albums, moments, places, months
+(Calendar) and folders; thumbnails are fetched through the server.

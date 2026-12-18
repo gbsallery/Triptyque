@@ -13,3 +13,5 @@ export { default as RoomsManager } from './RoomsManager.svelte';
 export * from './discover';
 export * from './schedule';
 export { default as ScheduleEditor } from './ScheduleEditor.svelte';
+export { default as PhotoprismConnection } from './PhotoprismConnection.svelte';
+export { default as DiscoverTabs } from './DiscoverTabs.svelte';
