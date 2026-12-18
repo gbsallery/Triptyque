@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { api, CanvasNetworks, DevicePreview, type ConnectResult } from '#lib';
+	import { api, RoomsManager, type ConnectResult } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -72,7 +72,7 @@
 	}
 </script>
 
-<h1 class="text-2xl font-semibold">Devices</h1>
+<h1 class="text-2xl font-semibold">Devices and rooms</h1>
 
 {#if data.account.connected}
 	<div class="mt-4 flex items-center gap-4">
@@ -163,18 +163,12 @@
 {/if}
 
 {#if data.account.connected && !data.problem}
-	<h2 class="mt-8 text-lg font-semibold">
+	<p class="mt-8 text-gray-700">
 		{data.devices.length}
-		{data.devices.length === 1 ? 'canvas' : 'canvases'} found
-	</h2>
-	<ul class="mt-4 grid grid-cols-2 gap-8 sm:grid-cols-4">
-		{#each data.devices as device (device.id)}
-			<li class="self-start">
-				<DevicePreview {device} />
-				<CanvasNetworks {device} />
-			</li>
-		{/each}
-	</ul>
+		{data.devices.length === 1 ? 'canvas' : 'canvases'} found. Group them into rooms below; each room
+		becomes a tab on the home page.
+	</p>
+	<RoomsManager rooms={data.rooms} devices={data.devices} />
 	<p class="mt-8 text-sm text-gray-500">
 		Restarting a canvas isn't possible from here: neither the canvas's local controls nor Meural's
 		online service offer a restart. Unplug it for a few seconds instead.

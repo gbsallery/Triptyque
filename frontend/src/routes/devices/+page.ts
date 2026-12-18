@@ -1,8 +1,11 @@
-import { api, type Account, type Device } from '#lib';
+import { api, type Account, type Device, type Room } from '#lib';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch }) => {
-	const account = await api<Account>('meural/account', { fetcher: fetch });
+	const [account, rooms] = await Promise.all([
+		api<Account>('meural/account', { fetcher: fetch }),
+		api<Room[]>('rooms', { fetcher: fetch })
+	]);
 	let devices: Device[] = [];
 	let problem: string | null = null;
 	if (account.connected) {
@@ -12,5 +15,5 @@ export const load: PageLoad = async ({ fetch }) => {
 			problem = e instanceof Error ? e.message : String(e);
 		}
 	}
-	return { account, devices, problem };
+	return { account, rooms, devices, problem };
 };
