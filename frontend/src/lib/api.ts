@@ -166,6 +166,42 @@ export type PhotoprismAlbumPage = {
 	nextOffset: number | null;
 };
 
+export type SourceKind =
+	'library-collection' | 'meural-playlist' | 'meural-item' | 'photoprism-album';
+
+/** Where a Triptyque Collection's items come from. */
+export type CurationSource = { kind: SourceKind; ref: string; title: string };
+
+export type TriptyqueCollection = {
+	id: string;
+	name: string;
+	sources: CurationSource[];
+	/** Keys of items left out. */
+	excluded: string[];
+};
+
+export type CuratedItem = {
+	key: string;
+	title: string | null;
+	artist: string | null;
+	type: string | null;
+	orientation: string | null;
+	/** Path of its thumbnail under /api. */
+	thumb: string | null;
+	/** Set when a schedule can show it (it's on Meural). */
+	meuralId: number | null;
+	source: string;
+};
+
+export type CurationSummary = {
+	collection: TriptyqueCollection;
+	itemCount: number;
+	playableCount: number;
+	problems: string[];
+};
+
+export type CollectionItems = { collection: TriptyqueCollection; items: CuratedItem[] };
+
 export type PickOrder = 'in-order' | 'random';
 export type RefreshMode = 'all' | 'one-at-random' | 'oldest';
 
@@ -245,6 +281,7 @@ export type PlaylistItem = {
 	medium: string | null;
 	type: string | null;
 	premium: boolean;
+	orientation?: string | null;
 };
 
 export type PlaylistDetail = { playlist: Playlist; items: PlaylistItem[] };

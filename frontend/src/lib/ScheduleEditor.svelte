@@ -3,7 +3,7 @@
 	import type { Room } from './rooms';
 	import MeuralFrame from './MeuralFrame.svelte';
 	import { move, roomTabs } from './rooms';
-	import { MODES, addable, draftOf, isChanged, until } from './schedule';
+	import { MODES, draftOf, isChanged, until } from './schedule';
 
 	let {
 		room,
@@ -15,7 +15,8 @@
 		room: Room;
 		view: ScheduleView;
 		/** Every collection in the Library, with its size. */
-		collections: { name: string; count: number }[];
+		/** Every Triptyque Collection, with how many items a schedule can play from it. */
+		collections: { id: string; name: string; count: number }[];
 		devices: Device[];
 		onsaved: (view: ScheduleView) => void;
 	} = $props();
@@ -28,12 +29,13 @@
 	let now = $state(Date.now());
 
 	const changed = $derived(isChanged(draft, view.schedule));
-	const sizes = $derived(new Map(collections.map((c) => [c.name, c.count])));
+	const sizes = $derived(new Map(collections.map((c) => [c.id, c.count])));
+	const names = $derived(new Map(collections.map((c) => [c.id, c.name])));
+	const nameOf = (id: string) => names.get(id) ?? 'A collection that has been deleted';
 	const choices = $derived(
-		addable(
-			collections.map((c) => c.name),
-			draft.collections
-		)
+		collections
+			.filter((c) => !draft.collections.includes(c.id))
+			.sort((a, b) => a.name.localeCompare(b.name))
 	);
 	/** What each canvas shows, in the order the canvases hang (as on the home page). */
 	const shown = $derived.by(() => {
@@ -53,7 +55,7 @@
 	/** Choosing a collection in the picker adds it straight away, and the picker goes back to its prompt. */
 	function add(e: Event & { currentTarget: HTMLSelectElement }) {
 		const name = e.currentTarget.value;
-		if (name && !draft.collections.includes(name)) draft.collections.push(name);
+		if (name && !draft.collections.includes(name)) draft.collections.push(name); // name: the collection's id
 		e.currentTarget.value = '';
 	}
 
@@ -137,7 +139,7 @@
 	{#if view.schedule.enabled}
 		<div class="mt-3 text-sm text-gray-700">
 			{#if view.collection}
-				Playing <span class="font-medium">{view.collection}</span>: {view.shown} of {view.collectionSize}
+				Playing <span class="font-medium">{nameOf(view.collection)}</span>: {view.shown} of {view.collectionSize}
 				shown.
 			{/if}
 			{#if view.nextChangeAt}
@@ -174,13 +176,14 @@
 		<p class="mt-2 text-sm text-gray-500">None yet: add one below.</p>
 	{:else}
 		<ol class="mt-2 divide-y divide-gray-100 rounded border border-gray-200">
-			{#each draft.collections as name, i (name)}
+			{#each draft.collections as id, i (id)}
+				{@const name = nameOf(id)}
 				<li class="flex items-center gap-3 px-3 py-2 text-sm">
 					<span class="w-5 text-gray-400">{i + 1}</span>
 					<span class="min-w-0 flex-1 truncate">
 						{name}
 						<span class="text-gray-500">
-							{sizes.has(name) ? `${sizes.get(name)} items` : 'not in the Library'}
+							{sizes.has(id) ? `${sizes.get(id)} items to play` : ''}
 						</span>
 					</span>
 					<button
@@ -221,8 +224,8 @@
 			onchange={add}
 		>
 			<option value="">Add a collection to play…</option>
-			{#each choices as name (name)}
-				<option value={name}>{name} ({sizes.get(name)})</option>
+			{#each choices as c (c.id)}
+				<option value={c.id}>{c.name} ({c.count})</option>
 			{/each}
 		</select>
 	</div>

@@ -1,0 +1,71 @@
+package uk.co.sallery.triptyque.models
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** Where a Triptyque Collection's items come from. */
+@Serializable
+enum class SourceKind {
+    /** A collection in the Library (uploads, a gallery or an album); [CurationSource.ref] is its name. */
+    @SerialName("library-collection") LIBRARY_COLLECTION,
+
+    /** A playlist of Meural membership art; ref is its id. */
+    @SerialName("meural-playlist") MEURAL_PLAYLIST,
+
+    /** One Meural item (an upload or a membership artwork); ref is its id. */
+    @SerialName("meural-item") MEURAL_ITEM,
+
+    /** A Photoprism album, moment, place, month or folder; ref is its uid. */
+    @SerialName("photoprism-album") PHOTOPRISM_ALBUM,
+}
+
+@Serializable
+data class CurationSource(val kind: SourceKind, val ref: String, val title: String)
+
+/** A collection made in Triptyque from other collections and items, minus the items left out. Schedules play these. */
+@Serializable
+data class TriptyqueCollection(
+    val id: String,
+    val name: String,
+    val sources: List<CurationSource> = emptyList(),
+    /** Keys ([CuratedItem.key]) of items not to show. */
+    val excluded: List<String> = emptyList(),
+)
+
+/** One item a Triptyque Collection holds. */
+@Serializable
+data class CuratedItem(
+    /** "meural:<id>" or "photoprism:<uid>". */
+    val key: String,
+    val title: String?,
+    val artist: String? = null,
+    /** "image" or "video". */
+    val type: String? = null,
+    /** "portrait", "landscape" or "square", if known. */
+    val orientation: String? = null,
+    /** Where its thumbnail is served, under /api. */
+    val thumb: String? = null,
+    /** The Meural item to show, if it can be shown (Photoprism photos can't until they are uploaded to Meural). */
+    val meuralId: Long? = null,
+    /** Which of the collection's sources it came from. */
+    val source: String,
+)
+
+@Serializable
+data class CollectionSummary(
+    val collection: TriptyqueCollection,
+    val itemCount: Int,
+    /** Items a schedule can play: not left out, and on Meural. */
+    val playableCount: Int,
+    /** Sources that couldn't be read last time, with why. */
+    val problems: List<String> = emptyList(),
+)
+
+@Serializable
+data class CollectionItems(val collection: TriptyqueCollection, val items: List<CuratedItem>)
+
+@Serializable
+data class NewCollection(val name: String)
+
+@Serializable
+data class Exclusion(val key: String, val excluded: Boolean)

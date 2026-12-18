@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, type PhotoprismAlbumPage, type PhotoprismPhoto } from '#lib';
+	import { AddToCollection, api, type PhotoprismAlbumPage, type PhotoprismPhoto } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -47,6 +47,9 @@
 {#if album.photoCount != null}
 	<p class="mt-1 text-sm text-gray-500">{album.photoCount} items</p>
 {/if}
+<div class="mt-3">
+	<AddToCollection source={{ kind: 'photoprism-album', ref: album.uid, title: album.title }} />
+</div>
 {#if album.description}
 	<p class="mt-2 max-w-prose text-sm text-gray-700">{album.description}</p>
 {/if}

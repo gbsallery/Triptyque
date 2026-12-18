@@ -379,4 +379,14 @@ class SchedulerTest {
         scheduler.advance(roomId)
         assertEquals(5, frames.shown.size, "only one canvas changes")
     }
+
+    @Test
+    fun `older schedules naming Library collections are carried over to collections`() = runTest {
+        val roomId = room(1)
+        scheduler().update(roomId, update(collections = listOf("Sea", "known-id")))
+
+        scheduler().migrate(isCollection = { it == "known-id" }) { name -> "id-for-$name" }
+
+        assertEquals(listOf("id-for-Sea", "known-id"), scheduler().view(roomId).schedule.collections)
+    }
 }

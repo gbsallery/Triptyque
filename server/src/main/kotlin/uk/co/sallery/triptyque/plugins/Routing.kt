@@ -21,7 +21,12 @@ import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Curation
+import uk.co.sallery.triptyque.logic.CurationException
 import uk.co.sallery.triptyque.logic.Discover
+import uk.co.sallery.triptyque.models.CurationSource
+import uk.co.sallery.triptyque.models.Exclusion
+import uk.co.sallery.triptyque.models.NewCollection
 import uk.co.sallery.triptyque.logic.Photoprism
 import uk.co.sallery.triptyque.logic.PhotoprismNotConnectedException
 import uk.co.sallery.triptyque.logic.ScheduleException
@@ -65,6 +70,7 @@ fun Application.configureRouting(
     discover: Discover,
     scheduler: Scheduler,
     photoprism: Photoprism,
+    curation: Curation,
 ) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -75,6 +81,9 @@ fun Application.configureRouting(
         exception<PhotoprismNotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<PhotoprismException> { call, e ->
             call.respond(if (e.unauthorised) HttpStatusCode.Unauthorized else HttpStatusCode.BadRequest, ApiError(e.message!!))
+        }
+        exception<CurationException> { call, e ->
+            call.respond(if (e.notFound) HttpStatusCode.NotFound else HttpStatusCode.BadRequest, ApiError(e.message!!))
         }
         exception<ScheduleException> { call, e -> call.respond(HttpStatusCode.BadRequest, ApiError(e.message!!)) }
         exception<RefusedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -200,6 +209,32 @@ fun Application.configureRouting(
                 }
                 control.playSdCard(id)
                 call.respond(HttpStatusCode.NoContent)
+            }
+
+            route("/curation") {
+                get { call.respond(curation.collections()) }
+                post {
+                    call.respond(HttpStatusCode.Created, curation.create(call.receive<NewCollection>().name))
+                }
+                route("/{id}") {
+                    get { call.respond(curation.items(call.parameters["id"]!!)) }
+                    patch { call.respond(curation.rename(call.parameters["id"]!!, call.receive<NewCollection>().name)) }
+                    delete {
+                        curation.delete(call.parameters["id"]!!)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                    post("/sources") {
+                        call.respond(curation.addSource(call.parameters["id"]!!, call.receive<CurationSource>(), wait = true))
+                    }
+                    post("/sources/remove") {
+                        val source = call.receive<CurationSource>()
+                        call.respond(curation.removeSource(call.parameters["id"]!!, source.kind, source.ref))
+                    }
+                    post("/exclusions") {
+                        val exclusion = call.receive<Exclusion>()
+                        call.respond(curation.exclude(call.parameters["id"]!!, exclusion.key, exclusion.excluded))
+                    }
+                }
             }
 
             route("/schedules") {

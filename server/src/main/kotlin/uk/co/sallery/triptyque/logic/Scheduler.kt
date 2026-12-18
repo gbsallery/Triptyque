@@ -135,6 +135,32 @@ class Scheduler(
         viewOf(roomId)
     }
 
+    /**
+     * Rewrites schedules' collection entries that [isCollection] doesn't recognise (older schedules named Library
+     * collections) with what [replacement] gives for them. Runs once at startup, before [start].
+     */
+    suspend fun migrate(isCollection: (String) -> Boolean, replacement: suspend (String) -> String) = lock.withLock {
+        var changed = false
+        val schedules = file.schedules.map { schedule ->
+            if (schedule.collections.all(isCollection)) {
+                schedule
+            } else {
+                changed = true
+                schedule.copy(collections = schedule.collections.map { if (isCollection(it)) it else replacement(it) })
+            }
+        }
+        if (changed) {
+            file = file.copy(schedules = schedules)
+            store.save(file)
+        }
+    }
+
+    /** Names of the rooms whose schedules play a collection. */
+    fun roomsUsing(collectionId: String): List<String> {
+        val names = rooms.list().associate { it.id to it.name }
+        return file.schedules.filter { collectionId in it.collections }.map { names[it.roomId] ?: "a room that has gone" }
+    }
+
     /** How often each item has been shown for at least [COUNT_AFTER_SECONDS]. */
     fun plays(): List<PlayCount> = plays.values.sortedByDescending { it.lastShownAt }
 

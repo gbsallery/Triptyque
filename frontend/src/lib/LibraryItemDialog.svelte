@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, type LibraryItem, type LibraryItemDetail, type PlayCount } from './api';
+	import AddToCollection from './AddToCollection.svelte';
 	import { paragraphs } from './markdown';
 
 	let { item, onclose }: { item: LibraryItem; onclose: () => void } = $props();
@@ -47,6 +48,11 @@
 			<div class="min-w-0 flex-1">
 				<h2 id="library-item-title" class="text-lg font-semibold">{item.title ?? 'Untitled'}</h2>
 				<p class="text-sm text-gray-600">{item.artist ?? 'Unknown artist'}</p>
+				<div class="mt-2">
+					<AddToCollection
+						source={{ kind: 'meural-item', ref: String(item.id), title: item.title ?? 'Untitled' }}
+					/>
+				</div>
 			</div>
 			<button
 				type="button"

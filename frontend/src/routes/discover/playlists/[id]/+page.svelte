@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { paragraphs } from '#lib';
+	import { AddToCollection, paragraphs } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -30,6 +30,11 @@
 				? ` · ${playlist.orientation}`
 				: ''}{playlist.premium ? ' · Premium' : ''}
 		</p>
+		<div class="mt-3">
+			<AddToCollection
+				source={{ kind: 'meural-playlist', ref: String(playlist.id), title: playlist.name }}
+			/>
+		</div>
 		{#if playlist.categories.length > 0}
 			<ul class="mt-3 flex flex-wrap gap-1.5 text-xs">
 				{#each playlist.categories as category (category)}

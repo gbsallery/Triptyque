@@ -109,6 +109,18 @@ class Photoprism(
         return thumbnail(hash)
     }
 
+    /** Every photo and video in a collection, up to [limit], oldest first. */
+    suspend fun allPhotos(uid: String, limit: Int = 2000): List<PhotoprismPhoto> {
+        val photos = mutableListOf<PhotoprismPhoto>()
+        var offset: Int? = 0
+        while (offset != null && photos.size < limit) {
+            val page = album(uid, offset)
+            photos += page.photos
+            offset = page.nextOffset
+        }
+        return photos.take(limit)
+    }
+
     /** A thumbnail, fetched from Photoprism (which is local, so it isn't kept). */
     suspend fun thumbnail(hash: String): ByteArray? {
         if (!HASH.matches(hash)) return null

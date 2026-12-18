@@ -55,6 +55,8 @@ data class PlaylistItem(
     val medium: String?,
     val type: String?,
     val premium: Boolean = false,
+    /** "portrait" or "landscape", if Meural says (playlists fetched before this was kept don't). */
+    val orientation: String? = null,
 )
 
 @Serializable

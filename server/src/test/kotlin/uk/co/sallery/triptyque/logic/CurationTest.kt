@@ -1,0 +1,130 @@
+package uk.co.sallery.triptyque.logic
+
+import kotlinx.coroutines.test.runTest
+import uk.co.sallery.triptyque.dao.CurationStore
+import uk.co.sallery.triptyque.models.CuratedItem
+import uk.co.sallery.triptyque.models.CurationSource
+import uk.co.sallery.triptyque.models.LibraryItem
+import uk.co.sallery.triptyque.models.SourceKind
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class CurationTest {
+    private val dir = createTempDirectory("triptyque-curation")
+    private var playlistFails = false
+    private val library = listOf(
+        LibraryItem(1, "Beach", null, null, "image", "landscape", listOf("Your uploads", "Holidays")),
+        LibraryItem(2, "Tower", null, null, "image", "portrait", listOf("Holidays")),
+        LibraryItem(3, "Cat", null, null, "image", "landscape", listOf("Your uploads")),
+    )
+    private val sources = CurationSources(
+        libraryItems = { library },
+        playlist = { id ->
+            if (playlistFails) error("Meural timed out")
+            listOf(CuratedItem("meural:${id * 10}", "Art $id", "Artist", "image", "portrait", "library/thumbs/${id * 10}", id * 10, ""))
+        },
+        meuralItem = { id -> CuratedItem("meural:$id", "Item $id", null, "image", null, "library/thumbs/$id", id, "") },
+        photoprismAlbum = { uid -> listOf(CuratedItem("photoprism:$uid-1", "Snap", type = "image", orientation = "landscape", source = "")) },
+    )
+    private var rooms = emptyList<String>()
+    private fun curation() = Curation(CurationStore(dir), sources, usedBy = { rooms })
+
+    private val holidays = CurationSource(SourceKind.LIBRARY_COLLECTION, "Holidays", "Holidays")
+    private val playlist = CurationSource(SourceKind.MEURAL_PLAYLIST, "7", "Hopper")
+    private val photos = CurationSource(SourceKind.PHOTOPRISM_ALBUM, "albumxx01", "Barbados 2015")
+    private val single = CurationSource(SourceKind.MEURAL_ITEM, "3", "Cat")
+
+    @Test
+    fun `a collection gathers its sources, and only Meural items can be played`() = runTest {
+        val curation = curation()
+        val mine = curation.create("Favourites")
+        for (source in listOf(holidays, playlist, photos, single)) {
+            curation.addSource(mine.id, source)
+            curation.resolve(source)
+        }
+
+        val items = curation.items(mine.id).items
+
+        assertEquals(listOf("meural:1", "meural:2", "meural:70", "photoprism:albumxx01-1", "meural:3"), items.map { it.key })
+        assertEquals("Hopper", items.first { it.key == "meural:70" }.source)
+        val summary = curation.collections().single()
+        assertEquals(5, summary.itemCount)
+        assertEquals(4, summary.playableCount, "the Photoprism photo isn't on Meural")
+        assertEquals(listOf(1L, 2L, 70L, 3L), curation.playableItems().map { it.id })
+    }
+
+    @Test
+    fun `left-out items aren't played from that collection, but still are from another`() = runTest {
+        val curation = curation()
+        val a = curation.create("A")
+        val b = curation.create("B")
+        curation.addSource(a.id, holidays)
+        curation.addSource(b.id, holidays)
+
+        curation.exclude(a.id, "meural:2", excluded = true)
+
+        val tower = curation.playableItems().single { it.id == 2L }
+        assertEquals(listOf(b.id), tower.collections)
+        assertEquals(listOf("meural:2"), curation().collection(a.id).excluded, "kept on disk")
+
+        curation.exclude(a.id, "meural:2", excluded = false)
+        assertEquals(listOf(a.id, b.id), curation.playableItems().single { it.id == 2L }.collections)
+    }
+
+    @Test
+    fun `a source that fails keeps what it last held, and says why`() = runTest {
+        val curation = curation()
+        val mine = curation.create("Art")
+        curation.addSource(mine.id, playlist)
+        curation.resolve(playlist)
+
+        playlistFails = true
+        curation.resolve(playlist)
+
+        val summary = curation.collections().single()
+        assertEquals(1, summary.itemCount)
+        assertEquals(listOf("Hopper: Meural timed out"), summary.problems)
+    }
+
+    @Test
+    fun `names must be given and unique, and a collection in a schedule can't be deleted`() = runTest {
+        val curation = curation()
+        val mine = curation.create("Art")
+        assertFailsWith<CurationException> { curation.create(" art ") }
+        assertFailsWith<CurationException> { curation.create("  ") }
+
+        rooms = listOf("Dining Room")
+        val refused = assertFailsWith<CurationException> { curation.delete(mine.id) }
+        assertTrue(refused.message!!.contains("Dining Room"))
+
+        rooms = emptyList()
+        curation.delete(mine.id)
+        assertEquals(emptyList(), curation.collections())
+    }
+
+    @Test
+    fun `adding a source while waiting reads it, and nonsense sources are refused`() = runTest {
+        val curation = curation()
+        val mine = curation.create("Art")
+
+        curation.addSource(mine.id, playlist, wait = true)
+
+        assertEquals(listOf("meural:70"), curation.items(mine.id).items.map { it.key })
+        assertFailsWith<CurationException> { curation.addSource(mine.id, CurationSource(SourceKind.MEURAL_PLAYLIST, "x", "X")) }
+        assertFailsWith<CurationException> { curation.addSource(mine.id, CurationSource(SourceKind.PHOTOPRISM_ALBUM, "../a", "A")) }
+    }
+
+    @Test
+    fun `a Library collection is carried over to one collection, made once`() = runTest {
+        val curation = curation()
+
+        val id = curation.forLibraryCollection("Holidays")
+
+        assertEquals(id, curation.forLibraryCollection("Holidays"))
+        assertEquals("Holidays", curation.collection(id).name)
+        assertEquals(listOf(1L, 2L), curation.playableItems().map { it.id })
+    }
+}

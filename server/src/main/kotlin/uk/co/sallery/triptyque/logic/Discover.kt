@@ -233,6 +233,7 @@ class Discover(
         medium = raw.text("medium"),
         type = raw.text("type"),
         premium = raw.flag("isPremium"),
+        orientation = raw.text("orientation"),
     )
 
     private fun JsonObject.text(key: String) =

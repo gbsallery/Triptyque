@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ScheduleEditor, api, collectionSummaries, type ScheduleView } from '#lib';
+	import { ScheduleEditor, api, type ScheduleView } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -10,7 +10,11 @@
 	let schedules = $state<ScheduleView[]>(data.schedules);
 
 	const collections = $derived(
-		collectionSummaries(data.library.items, 0).map((c) => ({ name: c.name, count: c.count }))
+		data.curation.map((c) => ({
+			id: c.collection.id,
+			name: c.collection.name,
+			count: c.playableCount
+		}))
 	);
 	const byRoom = $derived(new Map(schedules.map((s) => [s.schedule.roomId, s])));
 
@@ -32,7 +36,12 @@
 <h1 class="text-2xl font-semibold">Schedule</h1>
 <p class="mt-1 max-w-prose text-sm text-gray-600">
 	Each room plays its collections in order, giving every canvas in the room something new on a
-	timer. Anything up for half a minute or more is counted in the Library.
+	timer. The collections are the ones you make on the <a
+		class="underline"
+		href={resolve('/curation')}
+	>
+		Curation
+	</a> page. Anything up for half a minute or more is counted in the Library.
 </p>
 
 {#if data.rooms.length === 0}

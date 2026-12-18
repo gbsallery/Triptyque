@@ -21,6 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.DiscoverStore
 import uk.co.sallery.triptyque.dao.LibraryStore
+import uk.co.sallery.triptyque.dao.CurationStore
 import uk.co.sallery.triptyque.dao.PhotoprismStore
 import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.dao.ScheduleStore
@@ -29,6 +30,8 @@ import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
+import uk.co.sallery.triptyque.logic.Curation
+import uk.co.sallery.triptyque.logic.CurationSources
 import uk.co.sallery.triptyque.logic.MeuralFrames
 import uk.co.sallery.triptyque.logic.Photoprism
 import uk.co.sallery.triptyque.photoprism.FakePhotoprism
@@ -110,6 +113,10 @@ class ApplicationTest {
                 ThumbnailMaker(canvases),
                 this,
                 cloud.clock,
+            ),
+            curation = Curation(
+                CurationStore(dataDir),
+                CurationSources({ emptyList() }, { emptyList() }, { error("unused") }, { emptyList() }),
             ),
             photoprism = Photoprism(PhotoprismStore(dataDir), PhotoprismClient(FakePhotoprism().engine)),
             scheduler = Scheduler(rooms, MeuralFrames(devices), { emptyList() }, ScheduleStore(dataDir), cloud.clock),
@@ -484,5 +491,25 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.NoContent, client.post("/api/devices/1/sd-card/play").status)
         assertTrue(canvasRequests.any { it.endsWith("/remote/control_command/change_gallery/1") })
         assertEquals(HttpStatusCode.NotFound, client.post("/api/devices/999/sd-card/play").status)
+    }
+
+    @Test
+    fun `collections can be made, given sources and items left out`() = testApplication {
+        app()
+
+        val created = postJson("/api/curation", """{"name":"Favourites"}""")
+        assertEquals(HttpStatusCode.Created, created.status)
+        val id = Json.parseToJsonElement(created.bodyAsText()).jsonObject["id"]!!.jsonPrimitive.content
+
+        assertEquals(HttpStatusCode.BadRequest, postJson("/api/curation", """{"name":"favourites"}""").status)
+        assertContains(
+            postJson("/api/curation/$id/sources", """{"kind":"photoprism-album","ref":"abcdefgh01","title":"Barbados"}""").bodyAsText(),
+            "Barbados",
+        )
+        assertContains(postJson("/api/curation/$id/exclusions", """{"key":"meural:5","excluded":true}""").bodyAsText(), "meural:5")
+        assertContains(client.get("/api/curation").bodyAsText(), "Favourites")
+        assertEquals(HttpStatusCode.OK, client.get("/api/curation/$id").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/curation/nope").status)
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/curation/$id").status)
     }
 }

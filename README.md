@@ -69,6 +69,19 @@ a day's history in memory. The **Health** page shows each canvas's recent checks
 signal and when Meural's online service last heard from it, with the likely cause of any drop-outs.
 
 
+## Curation
+
+The Curation page holds Triptyque Collections: your own selections, made from Library collections,
+Meural playlists and single artworks, and Photoprism albums, moments, places, months and folders, less
+any items you leave out. Add a playlist, a Photoprism collection or an artwork from its own page (Discover,
+or an artwork's details in the Library). Schedules play these collections.
+
+- Library collections are read live; other sources are read when added and every six hours after, and what
+  they held is kept (`curation-items.json`), so schedules don't wait on a slow source or lose its items.
+- Photoprism photos can be chosen but not shown until they can be put on Meural.
+- Collections live in `curation.json`. Schedules made before this named Library collections; on startup
+  each is carried over to a collection of the same name.
+
 ## Schedules
 
 Each room can have a schedule (the **Schedule** page): Library collections played one after another, a

@@ -1,0 +1,84 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { api, type TriptyqueCollection } from '#lib';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	let name = $state('');
+	let error = $state<string | null>(null);
+
+	async function create() {
+		error = null;
+		try {
+			const made = await api<TriptyqueCollection>('curation', { method: 'POST', body: { name } });
+			await goto(resolve('/curation/[id]', { id: made.id }));
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		}
+	}
+</script>
+
+<h1 class="text-2xl font-semibold">Curation</h1>
+<p class="mt-1 max-w-prose text-sm text-gray-600">
+	Your own collections, made from Library collections, Meural playlists and artworks, and Photoprism
+	albums, moments and places. Leave out anything you don't want shown. Schedules play these
+	collections. Photoprism photos can be chosen now, but can't be shown until they can be put on
+	Meural.
+</p>
+
+<form
+	class="mt-6 flex gap-2"
+	onsubmit={(e) => {
+		e.preventDefault();
+		void create();
+	}}
+>
+	<input
+		class="w-64 rounded border border-gray-300 px-3 py-1.5 text-sm"
+		placeholder="New collection's name"
+		aria-label="New collection's name"
+		bind:value={name}
+	/>
+	<button
+		class="rounded bg-gray-900 px-3 py-1.5 text-sm text-white disabled:opacity-40"
+		disabled={!name.trim()}
+	>
+		Make it
+	</button>
+</form>
+{#if error}<p class="mt-2 text-sm text-red-700">{error}</p>{/if}
+
+{#if data.collections.length === 0}
+	<p class="mt-8 text-sm text-gray-500">
+		No collections yet. Make one here, or add a playlist from <a
+			class="underline"
+			href={resolve('/discover')}
+		>
+			Discover
+		</a>
+		or an album from <a class="underline" href={resolve('/discover/photoprism')}>Photoprism</a>.
+	</p>
+{:else}
+	<ul class="mt-6 divide-y divide-gray-200 rounded border border-gray-200">
+		{#each data.collections as c (c.collection.id)}
+			<li>
+				<a
+					class="flex items-baseline justify-between gap-4 px-4 py-3 hover:bg-gray-50"
+					href={resolve('/curation/[id]', { id: c.collection.id })}
+				>
+					<span class="font-medium">{c.collection.name}</span>
+					<span class="text-sm text-gray-500">
+						{c.playableCount} to show{c.itemCount !== c.playableCount ? ` of ${c.itemCount}` : ''} · {c
+							.collection.sources.length}
+						{c.collection.sources.length === 1 ? 'source' : 'sources'}
+						{#if c.problems.length > 0}<span class="text-amber-700">
+								· problems reading some
+							</span>{/if}
+					</span>
+				</a>
+			</li>
+		{/each}
+	</ul>
+{/if}

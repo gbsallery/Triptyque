@@ -1,5 +1,10 @@
 package uk.co.sallery.triptyque
 
+import uk.co.sallery.triptyque.models.CuratedItem
+import uk.co.sallery.triptyque.logic.CurationSources
+import uk.co.sallery.triptyque.logic.Curation
+import uk.co.sallery.triptyque.dao.CurationStore
+import kotlinx.coroutines.launch
 import io.ktor.server.application.Application
 import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.DiscoverStore
@@ -47,7 +52,26 @@ fun Application.module() {
     val reachability = ReachabilityMonitor(devices, local).also { it.start(this) }
     val rooms = Rooms(RoomStore(dataDir))
     val library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(), scope = this)
-    val scheduler = Scheduler(rooms, MeuralFrames(devices), library::items, ScheduleStore(dataDir)).also { it.start(this) }
+    val discover = Discover(
+        devices,
+        DiscoverStore(dataDir),
+        covers = ThumbnailStore(dataDir, "covers"),
+        thumbnails = ThumbnailStore(dataDir),
+        maker = ThumbnailMaker(),
+        scope = this,
+    )
+    val photoprism = Photoprism(PhotoprismStore(dataDir), PhotoprismClient())
+    lateinit var scheduler: Scheduler
+    val curation = Curation(CurationStore(dataDir), curationSources(library, discover, devices, photoprism), usedBy = { scheduler.roomsUsing(it) })
+    scheduler = Scheduler(rooms, MeuralFrames(devices), curation::playableItems, ScheduleStore(dataDir))
+    launch {
+        // Schedules made before Triptyque Collections named Library collections: carry each over to a collection.
+        scheduler.migrate(isCollection = { id -> curation.collections().any { it.collection.id == id } }) { name ->
+            curation.forLibraryCollection(name)
+        }
+        curation.start(this@module)
+        scheduler.start(this@module)
+    }
     RotationWatcher(devices, local, onTurn = { id, orientation -> scheduler.rotated(id, orientation) }).also { it.start(this) }
     triptyque(
         allowedHosts = config.property("triptyque.allowedHosts").getList(),
@@ -57,16 +81,10 @@ fun Application.module() {
         nowShowing = NowShowingService(devices, local),
         library = library,
         reachability = reachability,
-        discover = Discover(
-            devices,
-            DiscoverStore(dataDir),
-            covers = ThumbnailStore(dataDir, "covers"),
-            thumbnails = ThumbnailStore(dataDir),
-            maker = ThumbnailMaker(),
-            scope = this,
-        ),
+        discover = discover,
         scheduler = scheduler,
-        photoprism = Photoprism(PhotoprismStore(dataDir), PhotoprismClient()),
+        photoprism = photoprism,
+        curation = curation,
     )
 }
 
@@ -82,8 +100,40 @@ fun Application.triptyque(
     discover: Discover,
     scheduler: Scheduler,
     photoprism: Photoprism,
+    curation: Curation,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism)
+    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism, curation)
 }
+
+/** How Curation reads each kind of source, from the app's services. */
+private fun curationSources(library: Library, discover: Discover, devices: Devices, photoprism: Photoprism) = CurationSources(
+    libraryItems = library::items,
+    playlist = { id ->
+        discover.playlist(id).items.map {
+            CuratedItem("meural:${it.id}", it.title, it.artist, it.type, it.orientation, "library/thumbs/${it.id}", it.id, source = "")
+        }
+    },
+    meuralItem = { id ->
+        val item = devices.item(id)
+        CuratedItem("meural:$id", item.name, item.artistName ?: item.author, item.type, item.orientation, "library/thumbs/$id", id, source = "")
+    },
+    photoprismAlbum = { uid ->
+        photoprism.allPhotos(uid).map { photo ->
+            CuratedItem(
+                key = "photoprism:${photo.uid}",
+                title = photo.title,
+                type = if (photo.type == "video" || photo.type == "live") "video" else "image",
+                orientation = when {
+                    photo.width == 0 || photo.height == 0 -> null
+                    photo.width > photo.height -> "landscape"
+                    photo.width < photo.height -> "portrait"
+                    else -> "square"
+                },
+                thumb = photo.hash?.let { "photoprism/thumbs/$it" },
+                source = "",
+            )
+        }
+    },
+)
