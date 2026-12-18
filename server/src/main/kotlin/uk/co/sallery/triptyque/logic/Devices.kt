@@ -67,6 +67,9 @@ class Devices(
      * Runs [call] with a current access token, refreshing it first if it is about to expire, and once more
      * if Meural rejects it anyway.
      */
+    /** Runs [call] against the Meural API with a current access token (see [withToken]). */
+    suspend fun <T> withMeural(call: suspend MeuralClient.(token: String) -> T): T = withToken { meural.call(it) }
+
     private suspend fun <T> withToken(call: suspend (String) -> T): T {
         var credentials = store.load() ?: throw NotConnectedException()
         if (credentials.expiresAt <= clock.instant().epochSecond + EXPIRY_MARGIN_SECONDS) {

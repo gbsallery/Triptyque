@@ -39,6 +39,27 @@ export type NowShowing = {
 	artwork: Artwork | null;
 };
 
+/** One piece of media the canvases could display. */
+export type LibraryItem = {
+	id: number;
+	title: string | null;
+	artist: string | null;
+	year: string | null;
+	type: string | null;
+	orientation: string | null;
+	/** Names of the collections it appears in. */
+	collections: string[];
+};
+
+export type LibraryView = {
+	status: 'ready' | 'refreshing' | 'failed';
+	/** Epoch seconds of the last complete refresh. */
+	updatedAt: number | null;
+	progress: { phase: string; fetched: number; expected: number } | null;
+	error: string | null;
+	items: LibraryItem[];
+};
+
 /** Result of a sign-in step: connected, or NETGEAR wants a verification code. */
 export type ConnectResult =
 	| { status: 'connected'; devices: Device[] }

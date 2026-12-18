@@ -1,0 +1,31 @@
+import type { LibraryItem } from './api';
+
+/** Every collection name, "Your uploads" first, then alphabetically. */
+export function collectionsOf(items: LibraryItem[]): string[] {
+	const names = new Set(items.flatMap((i) => i.collections));
+	return [...names].sort((a, b) =>
+		a === 'Your uploads' ? -1 : b === 'Your uploads' ? 1 : a.localeCompare(b)
+	);
+}
+
+/** Items whose title or artist contains every word of `query` (any case, ignoring accents), in `collection` if given. */
+export function filterLibrary(
+	items: LibraryItem[],
+	query: string,
+	collection: string | null
+): LibraryItem[] {
+	const words = fold(query).split(/\s+/).filter(Boolean);
+	return items.filter((item) => {
+		if (collection && !item.collections.includes(collection)) return false;
+		if (words.length === 0) return true;
+		const haystack = fold(`${item.title ?? ''} ${item.artist ?? ''}`);
+		return words.every((w) => haystack.includes(w));
+	});
+}
+
+function fold(text: string): string {
+	return text
+		.normalize('NFD')
+		.replace(/\p{Diacritic}/gu, '')
+		.toLowerCase();
+}

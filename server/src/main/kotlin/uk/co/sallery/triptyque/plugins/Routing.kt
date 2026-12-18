@@ -1,11 +1,15 @@
 package uk.co.sallery.triptyque.plugins
 
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.put
@@ -17,6 +21,7 @@ import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.NotConnectedException
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.RoomException
@@ -38,7 +43,13 @@ data class Status(val name: String, val status: String)
 
 private val log = LoggerFactory.getLogger("uk.co.sallery.triptyque.Routing")
 
-fun Application.configureRouting(devices: Devices, rooms: Rooms, control: Control, nowShowing: NowShowingService) {
+fun Application.configureRouting(
+    devices: Devices,
+    rooms: Rooms,
+    control: Control,
+    nowShowing: NowShowingService,
+    library: Library,
+) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<MeuralAuthException> { call, e -> call.respond(HttpStatusCode.Unauthorized, ApiError(e.message!!)) }
@@ -117,6 +128,24 @@ fun Application.configureRouting(devices: Devices, rooms: Rooms, control: Contro
                 }
                 control.swipe(deviceId, direction)
                 call.respond(HttpStatusCode.NoContent)
+            }
+
+            route("/library") {
+                get { call.respond(library.view()) }
+                post("/refresh") {
+                    library.refresh()
+                    call.respond(HttpStatusCode.Accepted, library.view())
+                }
+                get("/thumbs/{id}") {
+                    val id = call.parameters["id"]?.toLongOrNull()
+                    val jpeg = id?.let { library.thumbnail(it) }
+                    if (jpeg == null) {
+                        call.respond(HttpStatusCode.NotFound, ApiError("No preview for that item"))
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "private, max-age=604800")
+                    call.respondBytes(jpeg, ContentType.Image.JPEG)
+                }
             }
 
             route("/rooms") {

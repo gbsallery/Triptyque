@@ -31,6 +31,9 @@ data class MeuralDevice(
     val fillMode: String? = null,
     val frameModel: MeuralFrameModel? = null,
     val frameStatus: MeuralFrameStatus? = null,
+    /** Galleries and albums synced to the canvas. */
+    val galleryIds: List<Long> = emptyList(),
+    val albumIds: List<Long> = emptyList(),
 )
 
 /** The physical frame: wood [color] (e.g. walnut, birch) and screen size. */
@@ -61,13 +64,19 @@ data class MeuralItem(
     val type: String? = null,
     /** Signed URL of the displayable image; expires after a few hours. */
     val image: String? = null,
+    val orientation: String? = null,
 )
 
 @Serializable
 private data class Single<T>(val data: T)
 
+/** One page of a paginated Meural list; [count] is the total across all pages. */
 @Serializable
-private data class Page<T>(val data: List<T> = emptyList(), val isLast: Boolean? = true)
+data class Page<T>(val data: List<T> = emptyList(), val count: Int? = null, val isLast: Boolean? = true)
+
+/** A Meural gallery (playlist) or album. */
+@Serializable
+data class MeuralGallery(val id: Long, val name: String? = null, val itemCount: Int? = null)
 
 /**
  * Client for the Meural cloud API. Calls are authorised with a Meural access token from [NetgearAuth],
@@ -109,6 +118,37 @@ class MeuralClient(
             throw MeuralException("Meural item $id failed: ${response.status} ${response.bodyAsText().take(200)}")
         }
         return response.body<Single<MeuralItem>>().data
+    }
+
+    /** One page of items from a list endpoint such as `/user/items` or `/galleries/{id}/items`. */
+    suspend fun itemPage(accessToken: String, path: String, page: Int, pageSize: Int = PAGE_SIZE): Page<MeuralItem> =
+        listPage(accessToken, path, page, pageSize)
+
+    suspend fun userGalleries(accessToken: String): List<MeuralGallery> {
+        val galleries = mutableListOf<MeuralGallery>()
+        var page = 1
+        while (true) {
+            val body = listPage<MeuralGallery>(accessToken, "/user/galleries", page, PAGE_SIZE)
+            galleries += body.data
+            if (body.isLast != false || body.data.isEmpty()) return galleries
+            page++
+        }
+    }
+
+    /** A gallery's (or, with [album], an album's) name and size. */
+    suspend fun gallery(accessToken: String, id: Long, album: Boolean = false): MeuralGallery {
+        val path = if (album) "/albums/$id" else "/galleries/$id"
+        val response = authorisedGet(path, accessToken)
+        if (!response.status.isSuccess()) throw MeuralException("Meural $path failed: ${response.status}")
+        return response.body<Single<MeuralGallery>>().data
+    }
+
+    private suspend inline fun <reified T> listPage(accessToken: String, path: String, page: Int, pageSize: Int): Page<T> {
+        val response = authorisedGet(path, accessToken, mapOf("count" to pageSize, "page" to page))
+        if (!response.status.isSuccess()) {
+            throw MeuralException("Meural $path failed: ${response.status} ${response.bodyAsText().take(200)}")
+        }
+        return response.body<Page<T>>()
     }
 
     private suspend fun authorisedGet(path: String, accessToken: String, query: Map<String, Any> = emptyMap()): HttpResponse {

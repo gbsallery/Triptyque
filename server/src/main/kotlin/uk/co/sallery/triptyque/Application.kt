@@ -2,9 +2,13 @@ package uk.co.sallery.triptyque
 
 import io.ktor.server.application.Application
 import uk.co.sallery.triptyque.dao.CredentialStore
+import uk.co.sallery.triptyque.dao.LibraryStore
+import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Library
+import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.meural.LocalMeural
@@ -36,6 +40,7 @@ fun Application.module() {
         rooms = Rooms(RoomStore(dataDir)),
         control = Control(devices, local),
         nowShowing = NowShowingService(devices, local),
+        library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(), scope = this),
     )
 }
 
@@ -46,8 +51,9 @@ fun Application.triptyque(
     rooms: Rooms,
     control: Control,
     nowShowing: NowShowingService,
+    library: Library,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing)
+    configureRouting(devices, rooms, control, nowShowing, library)
 }

@@ -18,9 +18,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
+import uk.co.sallery.triptyque.dao.LibraryStore
 import uk.co.sallery.triptyque.dao.RoomStore
+import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Library
+import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.meural.FakeCloud
@@ -63,6 +67,7 @@ class ApplicationTest {
             rooms = Rooms(RoomStore(dataDir)),
             control = Control(devices, LocalMeural(canvases)),
             nowShowing = NowShowingService(devices, LocalMeural(canvases), cloud.clock),
+            library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(canvases), this, cloud.clock),
         )
     }
 
@@ -282,5 +287,25 @@ class ApplicationTest {
         client.get("/api/devices/1/now-showing")
 
         assertEquals(listOf(555L), cloud.itemLookups)
+    }
+
+    @Test
+    fun `the library is served with refresh progress, then complete`() = testApplication {
+        app()
+        signIn("secret")
+
+        val first = Json.parseToJsonElement(client.get("/api/library").bodyAsText()).jsonObject
+        assertContains(listOf("refreshing", "ready"), first["status"]!!.jsonPrimitive.content)
+
+        var body = first
+        repeat(50) {
+            if (body["status"]!!.jsonPrimitive.content == "ready") return@repeat
+            Thread.sleep(50)
+            body = Json.parseToJsonElement(client.get("/api/library").bodyAsText()).jsonObject
+        }
+        assertEquals("ready", body["status"]!!.jsonPrimitive.content)
+        assertContains(body["items"].toString(), "\"title\":\"The Dance Lesson\"")
+        assertEquals(HttpStatusCode.Accepted, client.post("/api/library/refresh").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/library/thumbs/abc").status)
     }
 }

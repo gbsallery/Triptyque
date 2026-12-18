@@ -123,6 +123,18 @@ class FakeCloud(
         authorization?.removePrefix("Token ") !in validAccessTokens ->
             fail(HttpStatusCode.Unauthorized, """{"detail":"Invalid token."}""")
         path == "/v1/user/devices" -> ok(devicePages[page!!.toInt() - 1])
+        path == "/v1/user/items" -> {
+            libraryPageRequests++
+            if (page == "1") ok(page(isLast = false, count = 3, libraryItem(1, "Sunset"), libraryItem(2, "Harbour")))
+            else ok(page(isLast = true, count = 3, libraryItem(3, "Lighthouse")))
+        }
+        path == "/v1/user/galleries" ->
+            ok("""{"count":1,"data":[{"id":10,"name":"Holidays","itemCount":2}],"isLast":true}""")
+        path == "/v1/galleries/10/items" -> ok(page(isLast = true, count = 2, libraryItem(2, "Harbour"), libraryItem(4, "Pier")))
+        path == "/v1/galleries/1" -> ok("""{"data":{"id":1,"name":"Meural Sampler","itemCount":1}}""")
+        path == "/v1/galleries/1/items" -> ok(page(isLast = true, count = 1, libraryItem(5, "The Dance Lesson", "Edgar Degas")))
+        path == "/v1/galleries/2" -> ok("""{"data":{"id":2,"name":"Empty","itemCount":0}}""")
+        path == "/v1/galleries/2/items" -> ok(page(isLast = true, count = 0))
         path.startsWith("/v1/items/") -> {
             val id = path.removePrefix("/v1/items/").toLong()
             itemLookups += id
@@ -136,6 +148,9 @@ class FakeCloud(
         else -> fail(HttpStatusCode.NotFound, "{}")
     }
 
+    /** How many pages of the user's uploads were requested. */
+    var libraryPageRequests = 0
+
     /** Item ids looked up on Meural, in order. */
     val itemLookups = mutableListOf<Long>()
 
@@ -148,7 +163,13 @@ class FakeCloud(
                 """"currentImage":"https://img.test/$id.jpeg","productKey":"MEU$id","galleryIds":[1,2],""" +
                 """"frameModel":{"color":"walnut","sizeInches":"21"},"frameStatus":{"currentItem":${id * 100},"sleep":false}}"""
 
-        fun page(isLast: Boolean, vararg devices: String) =
-            """{"count":${devices.size},"message":"","data":[${devices.joinToString(",")}],"isLast":$isLast,"isPaginated":true}"""
+        fun page(isLast: Boolean, vararg entries: String) = page(isLast, entries.size, *entries)
+
+        fun page(isLast: Boolean, count: Int, vararg entries: String) =
+            """{"count":$count,"message":"","data":[${entries.joinToString(",")}],"isLast":$isLast,"isPaginated":true}"""
+
+        fun libraryItem(id: Long, name: String, artist: String? = null) =
+            """{"id":$id,"name":"$name","artistName":${artist?.let { "\"$it\"" } ?: "null"},"author":"None",""" +
+                """"year":"2022","type":"image","orientation":"landscape","image":"https://img.test/items/$id.jpeg"}"""
     }
 }
