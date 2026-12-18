@@ -1,0 +1,80 @@
+---
+name: work-backlog
+description: Pick up the next Triptyque YouTrack card from the TRI Backlog, in priority order, and either complete it (Develop → Review, committed and pushed to main) or, if it is too vague, post clarifying questions on the card. Use when idle, when asked to "work the backlog", "pick up the next card", or as the body of a /loop.
+---
+
+# Work the TRI backlog
+
+Run this whenever there is nothing else in progress. One invocation handles cards one at a time until
+the Backlog has nothing workable, then stops and reports.
+
+## 1. Find candidate cards
+
+Search YouTrack (`mcp__youtrack__search_issues`, return fields `Priority`, `Stage`, `Assignee`):
+
+```
+project: TRI Stage: Backlog
+```
+
+Order the results yourself, highest priority first, by the project's Priority values:
+**Show-stopper → Critical → Major → Normal → Minor**. Break ties by oldest `createdAt`.
+Page through results if `hasNextPage` is true.
+
+If nothing is in Backlog, say so in one line and stop.
+
+## 2. Skip cards already waiting on an answer
+
+For each card in order, read it with `get_issue` (`recentCommentsCount: 10`). If its most recent
+comment starts with `**Questions from Claude**`, it is waiting for the user's answer: skip it.
+A newer comment (the answer) after that marker means it is workable again.
+
+## 3. Decide: workable or too vague?
+
+Workable means you can state what "done" looks like and verify it (tests, build, a run of the app,
+or a written artefact for a spike) without guessing at decisions that belong to the user.
+Read `CLAUDE.md`, `README.md`, linked cards and any references the card gives before deciding;
+don't ask what the code or docs already answer.
+
+**Too vague** → add one comment (`add_issue_comment`) that starts with the exact marker line,
+leave the Stage at Backlog, and move on to the next card:
+
+```
+**Questions from Claude**
+
+Before I can pick this up I need:
+1. <specific question, with the options you see and your recommendation where you have one>
+2. ...
+```
+
+Keep it to the questions that block the work: a short list of specific questions.
+
+## 4. Work the card
+
+1. Set `Stage` to **Develop** (`update_issue`, `customFields: {"Stage": "Develop"}`) before touching code.
+2. Do the work following `CLAUDE.md`: Kotlin under `uk.co.sallery.triptyque`, routes under `/api`,
+   versions in `gradle/libs.versions.toml`. Never create `.vscode/`; delete it if a tool generates one.
+3. Run every check before committing:
+   `./gradlew :server:test` and `cd frontend && npm run lint && npm run check && npm test`
+   (plus `npm run build` when the frontend changed). Fix failures; don't commit red.
+4. Commit to `main` in small commits whose subject starts with the card id (`TRI-n: ...`), then
+   `git push origin main` (trunk-based development).
+5. Comment on the card: what changed, the commit hash(es), how it was verified, and anything left
+   open or needing the user's decision.
+6. Set `Stage` to **Review**. Never move a card past Review.
+
+If you get stuck partway (blocked on a credential, a device, or a decision), leave the card in
+**Develop**, comment with what is done and exactly what is blocking, and continue with the next card.
+
+Some cards need things only the user can supply: Meural account credentials, real devices on the
+network, sudo. Those count as blocking questions, not reasons to invent values.
+
+## 5. Finish
+
+When no workable cards remain, report briefly: cards completed (→ Review), cards given questions,
+cards blocked in Develop. Then stop.
+
+## Running it when idle
+
+A skill can't wake itself. To keep it running in an open session, use `/loop /work-backlog`
+(self-paced) or `/loop 30m /work-backlog`. When a pass finds nothing workable, choose a long
+wait (20–30 minutes) before the next check.
