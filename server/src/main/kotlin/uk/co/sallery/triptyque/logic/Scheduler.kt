@@ -162,14 +162,7 @@ class Scheduler(
             run = updated
             save(file.schedules, run, room.id)
         }
-        suspend fun attempt(deviceId: Long, what: String, action: suspend () -> Unit): Boolean = try {
-            action()
-            true
-        } catch (e: Exception) {
-            log.warn("Schedule for {}: couldn't {} on canvas {}", room.name, what, deviceId, e)
-            problems += "Canvas $deviceId: ${e.message ?: e::class.simpleName}"
-            false
-        }
+        suspend fun attempt(deviceId: Long, what: String, action: suspend () -> Unit) = attempt(room, problems, deviceId, what, action)
 
         val gone = run.originals.keys - room.deviceIds.toSet()
         if (gone.isNotEmpty()) {
@@ -216,32 +209,7 @@ class Scheduler(
             }
         }
 
-        // Pick for every target first, then send them all at once: Meural takes a while over each.
-        val picks = mutableListOf<Pair<Long, LibraryItem>>()
-        var planned = run
-        for (deviceId in targets) {
-            val elsewhere = planned.displays.filter { it.deviceId != deviceId }.map { it.itemId } + picks.map { it.second.id }
-            val (item, next) = pick(schedule, planned, run.orientations[deviceId], elsewhere.toSet()) ?: break
-            picks += deviceId to item
-            planned = next.copy(shown = next.shown + item.id)
-        }
-        val sent = coroutineScope {
-            picks.map { (deviceId, item) -> async { (deviceId to item).takeIf { attempt(deviceId, "show item ${item.id}") { frames.show(deviceId, item.id) } } } }
-                .awaitAll()
-                .filterNotNull()
-        }
-        if (sent.isNotEmpty()) {
-            val sentIds = sent.map { it.first }.toSet()
-            val notSent = picks.filter { it.first !in sentIds }.map { it.second.id }.toSet()
-            keep(
-                planned.copy(
-                    shown = planned.shown.filter { it !in notSent || it in run.shown },
-                    displays = planned.displays.filter { it.deviceId !in sentIds } +
-                        sent.map { (deviceId, item) -> DisplayState(deviceId, item.id, now, now) },
-                    lastChangeAt = now,
-                ),
-            )
-        }
+        run = showOn(schedule, room, run, targets, now, problems)
 
         val resent = coroutineScope {
             run.displays.filter { now - it.sentAt >= RESEND_AFTER_SECONDS }
@@ -265,6 +233,81 @@ class Scheduler(
         )
     }
 
+    /** Picks an item for each of [targets] and sends them all at once (Meural takes a while over each). */
+    private suspend fun showOn(
+        schedule: Schedule,
+        room: Room,
+        start: ScheduleRun,
+        targets: List<Long>,
+        now: Long,
+        problems: MutableList<String>,
+        resetTimer: Boolean = true,
+        mustFit: Boolean = false,
+    ): ScheduleRun {
+        var run = start
+        val picks = mutableListOf<Pair<Long, LibraryItem>>()
+        var planned = run
+        for (deviceId in targets) {
+            val elsewhere = planned.displays.filter { it.deviceId != deviceId }.map { it.itemId } + picks.map { it.second.id }
+            val (item, next) = pick(schedule, planned, run.orientations[deviceId], elsewhere.toSet(), mustFit) ?: break
+            picks += deviceId to item
+            planned = next.copy(shown = next.shown + item.id)
+        }
+        val sent = coroutineScope {
+            picks.map { (deviceId, item) ->
+                async {
+                    (deviceId to item).takeIf { attempt(room, problems, deviceId, "show item ${item.id}") { frames.show(deviceId, item.id) } }
+                }
+            }.awaitAll()
+                .filterNotNull()
+        }
+        if (sent.isNotEmpty()) {
+            val sentIds = sent.map { it.first }.toSet()
+            val notSent = picks.filter { it.first !in sentIds }.map { it.second.id }.toSet()
+            run = planned.copy(
+                shown = planned.shown.filter { it !in notSent || it in run.shown },
+                displays = planned.displays.filter { it.deviceId !in sentIds } +
+                    sent.map { (deviceId, item) -> DisplayState(deviceId, item.id, now, now) },
+                lastChangeAt = if (resetTimer) now else run.lastChangeAt,
+            )
+            save(file.schedules, run, room.id)
+        }
+        return run
+    }
+
+    private suspend fun attempt(
+        room: Room,
+        problems: MutableList<String>,
+        deviceId: Long,
+        what: String,
+        action: suspend () -> Unit,
+    ): Boolean = try {
+        action()
+        true
+    } catch (e: Exception) {
+        log.warn("Schedule for {}: couldn't {} on canvas {}", room.name, what, deviceId, e)
+        problems += "Canvas $deviceId: ${e.message ?: e::class.simpleName}"
+        false
+    }
+
+    /**
+     * A canvas has been turned (see [RotationWatcher]): if a running schedule holds it, note its new orientation
+     * and put up something of the right shape at once. Returns whether anything was sent.
+     */
+    suspend fun rotated(deviceId: Long, orientation: String): Boolean = lock.withLock {
+        val now = clock.instant().epochSecond
+        val room = rooms.list().firstOrNull { deviceId in it.deviceIds } ?: return false
+        val schedule = scheduleOf(room.id).takeIf { it.enabled } ?: return false
+        val run = runOf(room.id)?.takeIf { deviceId in it.held } ?: return false
+        val turned = run.copy(orientations = run.orientations + (deviceId to orientation))
+        save(file.schedules, turned, room.id)
+        val problems = mutableListOf<String>()
+        // A turn changes one canvas only, so the room's timer carries on as it was.
+        val after = showOn(schedule, room, turned, listOf(deviceId), now, problems, resetTimer = false, mustFit = true)
+        if (problems.isNotEmpty()) errors[room.id] = problems.joinToString("; ")
+        after.displays.any { it.deviceId == deviceId && it.since == now }
+    }
+
     private fun sameSettings(a: JsonObject, b: JsonObject) =
         a.keys == b.keys && a.all { (key, value) -> (value as? JsonPrimitive)?.contentOrNull == (b[key] as? JsonPrimitive)?.contentOrNull }
 
@@ -273,7 +316,13 @@ class Scheduler(
      * first (those matching the canvas's orientation if there are any), then the next collection once every
      * item in this one has been shown. Null if no collection has anything to show.
      */
-    private fun pick(schedule: Schedule, start: ScheduleRun, orientation: String?, onOthers: Set<Long>): Pair<LibraryItem, ScheduleRun>? {
+    private fun pick(
+        schedule: Schedule,
+        start: ScheduleRun,
+        orientation: String?,
+        onOthers: Set<Long>,
+        mustFit: Boolean = false,
+    ): Pair<LibraryItem, ScheduleRun>? {
         if (schedule.collections.isEmpty()) return null
         val items = library()
         var run = start.copy(collectionIndex = start.collectionIndex.mod(schedule.collections.size))
@@ -282,6 +331,10 @@ class Scheduler(
             val pool = items.filter { name in it.collections }
             val unseen = pool.filter { it.id !in run.shown }
             val available = unseen.filter { it.id !in onOthers }
+            if (mustFit && available.none { fits(it, orientation) }) {
+                // A canvas just turned must get the right shape, even if that means repeating something.
+                pool.filter { it.id !in onOthers && fits(it, orientation) }.randomOrNull(random)?.let { return it to run }
+            }
             if (available.isNotEmpty()) {
                 val fitting = available.filter { fits(it, orientation) }.ifEmpty { available }
                 val chosen = if (schedule.order == PickOrder.IN_ORDER) fitting.first() else fitting.random(random)

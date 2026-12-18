@@ -15,6 +15,7 @@ import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.MeuralFrames
 import uk.co.sallery.triptyque.logic.Photoprism
 import uk.co.sallery.triptyque.photoprism.PhotoprismClient
+import uk.co.sallery.triptyque.logic.RotationWatcher
 import uk.co.sallery.triptyque.logic.Scheduler
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
@@ -47,6 +48,7 @@ fun Application.module() {
     val rooms = Rooms(RoomStore(dataDir))
     val library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(), scope = this)
     val scheduler = Scheduler(rooms, MeuralFrames(devices), library::items, ScheduleStore(dataDir)).also { it.start(this) }
+    RotationWatcher(devices, local, onTurn = { id, orientation -> scheduler.rotated(id, orientation) }).also { it.start(this) }
     triptyque(
         allowedHosts = config.property("triptyque.allowedHosts").getList(),
         devices = devices,

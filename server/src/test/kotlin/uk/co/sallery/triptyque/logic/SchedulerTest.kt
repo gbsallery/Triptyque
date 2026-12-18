@@ -313,4 +313,51 @@ class SchedulerTest {
         assertEquals("60", frames.settings[1]!!["previewDuration"].toString())
         assertEquals(JsonPrimitive(true), frames.settings[1]!!["schedulerEnabled"])
     }
+
+    @Test
+    fun `a turned canvas gets something of its new shape at once, without resetting the room's timer`() = runTest {
+        val roomId = room(1, 3)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+        assertEquals(listOf(1L to 10L, 3L to 12L), frames.shown)
+        val next = scheduler.view(roomId).nextChangeAt
+
+        clock.seconds += 60
+        assertTrue(scheduler.rotated(1, "portrait"))
+
+        assertEquals(1L to 11L, frames.shown.last(), "the one portrait item in Sea")
+        assertEquals(next, scheduler.view(roomId).nextChangeAt)
+        clock.seconds += 240
+        scheduler.tick()
+        assertEquals(13L, frames.showing(1), "Sea is finished first, though only a landscape item is left")
+        clock.seconds += 300
+        scheduler.tick()
+        assertEquals(21L, frames.showing(1), "then the canvas gets Hills' portrait item, not the landscape one")
+    }
+
+    @Test
+    fun `turning a canvas outside a running schedule does nothing`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update(enabled = false))
+
+        assertEquals(false, scheduler.rotated(1, "portrait"))
+        assertEquals(false, scheduler.rotated(99, "portrait"))
+        assertEquals(emptyList(), frames.shown)
+    }
+
+    @Test
+    fun `a turned canvas gets the right shape even if it means a repeat`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update(collections = listOf("Sea")))
+        scheduler.tick()
+
+        scheduler.rotated(1, "portrait")
+        scheduler.rotated(1, "landscape")
+        scheduler.rotated(1, "portrait")
+
+        assertEquals(listOf(10L, 11L, 12L, 11L), frames.shown.map { it.second })
+    }
 }

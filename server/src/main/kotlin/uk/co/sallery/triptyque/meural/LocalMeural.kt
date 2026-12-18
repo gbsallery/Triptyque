@@ -42,6 +42,8 @@ data class CanvasSystem(
     /** Negotiated link rate in Mb/s. */
     val linkRateMbps: Double?,
     val firmware: String?,
+    /** Which way up the canvas is, by its accelerometer: "landscape" or "portrait". */
+    val orientation: String? = null,
 )
 
 /**
@@ -117,6 +119,7 @@ class LocalMeural(
             frequencyMhz = wifi.string("freq")?.toIntOrNull(),
             linkRateMbps = wifi.string("bit")?.toDoubleOrNull(),
             firmware = system.string("version"),
+            orientation = system.string("gsensor") ?: system.string("orientation"),
         ) to elapsed
     }
 
