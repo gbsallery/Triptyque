@@ -15,13 +15,17 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
+import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.NotConnectedException
 import uk.co.sallery.triptyque.logic.RoomException
 import uk.co.sallery.triptyque.logic.Rooms
+import uk.co.sallery.triptyque.logic.UnknownDeviceException
 import uk.co.sallery.triptyque.meural.MeuralAuthException
 import uk.co.sallery.triptyque.meural.MeuralBlockedException
+import uk.co.sallery.triptyque.meural.LocalMeuralException
 import uk.co.sallery.triptyque.meural.MeuralException
+import uk.co.sallery.triptyque.meural.Swipe
 import uk.co.sallery.triptyque.models.ApiError
 import uk.co.sallery.triptyque.models.ChallengeAnswer
 import uk.co.sallery.triptyque.models.RoomAssignment
@@ -33,12 +37,17 @@ data class Status(val name: String, val status: String)
 
 private val log = LoggerFactory.getLogger("uk.co.sallery.triptyque.Routing")
 
-fun Application.configureRouting(devices: Devices, rooms: Rooms) {
+fun Application.configureRouting(devices: Devices, rooms: Rooms, control: Control) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<MeuralAuthException> { call, e -> call.respond(HttpStatusCode.Unauthorized, ApiError(e.message!!)) }
         exception<RoomException> { call, e ->
             call.respond(if (e.notFound) HttpStatusCode.NotFound else HttpStatusCode.BadRequest, ApiError(e.message!!))
+        }
+        exception<UnknownDeviceException> { call, e -> call.respond(HttpStatusCode.NotFound, ApiError(e.message!!)) }
+        exception<LocalMeuralException> { call, e ->
+            log.warn("Local canvas command failed: {}", e.message)
+            call.respond(HttpStatusCode.GatewayTimeout, ApiError(e.message!!))
         }
         exception<MeuralBlockedException> { call, e ->
             call.respond(HttpStatusCode.ServiceUnavailable, ApiError(e.message!!))
@@ -87,6 +96,17 @@ fun Application.configureRouting(devices: Devices, rooms: Rooms) {
                     return@put
                 }
                 call.respond(rooms.assign(deviceId, call.receive<RoomAssignment>().roomId))
+            }
+
+            post("/devices/{deviceId}/swipe/{direction}") {
+                val deviceId = call.parameters["deviceId"]?.toLongOrNull()
+                val direction = Swipe.entries.firstOrNull { it.name.equals(call.parameters["direction"], ignoreCase = true) }
+                if (deviceId == null || direction == null) {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("Swipe left, right, up or down on a numeric device id"))
+                    return@post
+                }
+                control.swipe(deviceId, direction)
+                call.respond(HttpStatusCode.NoContent)
             }
 
             route("/rooms") {

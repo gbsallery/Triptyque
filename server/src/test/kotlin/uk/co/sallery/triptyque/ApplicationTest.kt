@@ -18,10 +18,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.RoomStore
+import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.meural.FakeCloud
 import uk.co.sallery.triptyque.meural.FakeCloud.Flow
+import uk.co.sallery.triptyque.meural.LocalMeural
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -35,11 +39,20 @@ class ApplicationTest {
     private val store = CredentialStore(dataDir)
     private val cloud = FakeCloud()
 
+    /** Local-network requests the canvases received, as "ip path". */
+    private val canvasRequests = mutableListOf<String>()
+    private val canvases = MockEngine { request ->
+        canvasRequests += "${request.url.host} ${request.url.encodedPath}"
+        respond("""{"status":"pass","response":"ok"}""")
+    }
+
     private fun ApplicationTestBuilder.app() = application {
+        val devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock)
         triptyque(
             allowedHosts = emptyList(),
-            devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock),
+            devices = devices,
             rooms = Rooms(RoomStore(dataDir)),
+            control = Control(devices, LocalMeural(canvases)),
         )
     }
 
@@ -184,5 +197,29 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.NotFound, sendJson("PUT", "/api/devices/2/room", """{"roomId":"nope"}""").status)
         assertEquals(HttpStatusCode.BadRequest, sendJson("PUT", "/api/devices/abc/room", """{"roomId":null}""").status)
         assertEquals(HttpStatusCode.NotFound, client.delete("/api/rooms/nope").status)
+    }
+
+    @Test
+    fun `swipes go to the canvas's local address`() = testApplication {
+        app()
+        signIn("secret")
+
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/devices/2/swipe/right").status)
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/devices/1/swipe/UP").status)
+
+        assertEquals(
+            listOf("10.0.0.2 /remote/control_command/set_key/right/", "10.0.0.1 /remote/control_command/set_key/up/"),
+            canvasRequests,
+        )
+    }
+
+    @Test
+    fun `bad swipes are rejected without contacting a canvas`() = testApplication {
+        app()
+        signIn("secret")
+
+        assertEquals(HttpStatusCode.BadRequest, client.post("/api/devices/2/swipe/sideways").status)
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/devices/99/swipe/left").status)
+        assertEquals(emptyList(), canvasRequests)
     }
 }

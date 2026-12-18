@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { DevicePreview, roomTabs } from '#lib';
 	import type { PageProps } from './$types';
@@ -7,12 +8,19 @@
 
 	const tabs = $derived(data.devices ? roomTabs(data.rooms, data.devices) : []);
 	const current = $derived(tabs.find((t) => t.id === data.selected) ?? tabs[0]);
+
+	/** Canvases take a moment to report their new image to Meural, so refresh a little later. */
+	let refresh: ReturnType<typeof setTimeout> | undefined;
+	function refreshSoon() {
+		clearTimeout(refresh);
+		refresh = setTimeout(() => void invalidateAll(), 4000);
+	}
 </script>
 
 {#snippet grid(devices: NonNullable<typeof data.devices>)}
 	<ul class="grid grid-cols-1 items-center gap-10 sm:grid-cols-2 md:grid-cols-3">
 		{#each devices as device (device.id)}
-			<li><DevicePreview {device} /></li>
+			<li><DevicePreview {device} controls onswiped={refreshSoon} /></li>
 		{/each}
 	</ul>
 {/snippet}
