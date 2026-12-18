@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, type LibraryItem, type LibraryItemDetail } from './api';
+	import { api, type LibraryItem, type LibraryItemDetail, type PlayCount } from './api';
 	import { paragraphs } from './markdown';
 
 	let { item, onclose }: { item: LibraryItem; onclose: () => void } = $props();
@@ -7,6 +7,7 @@
 	let dialog: HTMLDialogElement;
 	let detail = $state<LibraryItemDetail | null>(null);
 	let error = $state<string | null>(null);
+	let plays = $state<PlayCount | null>(null);
 
 	$effect(() => {
 		dialog.showModal();
@@ -15,6 +16,11 @@
 		api<LibraryItemDetail>(`library/items/${item.id}`).then(
 			(d) => (detail = d),
 			(e: unknown) => (error = e instanceof Error ? e.message : String(e))
+		);
+		plays = null;
+		api<PlayCount[]>('schedules/plays').then(
+			(all) => (plays = all.find((p) => p.itemId === item.id) ?? null),
+			() => {}
 		);
 	});
 
@@ -58,6 +64,11 @@
 			{:else if !detail}
 				<p class="text-gray-500">Loading…</p>
 			{:else}
+				<p class="mb-3 text-sm text-gray-700">
+					{plays
+						? `Shown by a schedule ${plays.count} ${plays.count === 1 ? 'time' : 'times'}, last on ${new Date(plays.lastShownAt * 1000).toLocaleString()}.`
+						: 'Not yet shown by a schedule.'}
+				</p>
 				<p class="mb-3 text-xs text-gray-500">
 					Everything Meural has for this item ({detail.metadata.length} fields with values).
 				</p>

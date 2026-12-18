@@ -78,6 +78,9 @@ class Library(
         }
     }.also { job = it }
 
+    /** The items listed so far, without starting a refresh. */
+    fun items(): List<LibraryItem> = (snapshot?.items ?: partial.values.toList()).map { it.item }
+
     /** A small JPEG preview of an item, made on first request and then served from disk. */
     suspend fun thumbnail(id: Long): ByteArray? {
         thumbnails.get(id)?.let { return it }

@@ -11,3 +11,5 @@ export { default as MetadataOverview } from './MetadataOverview.svelte';
 export { default as CanvasNetworks } from './CanvasNetworks.svelte';
 export { default as RoomsManager } from './RoomsManager.svelte';
 export * from './discover';
+export * from './schedule';
+export { default as ScheduleEditor } from './ScheduleEditor.svelte';

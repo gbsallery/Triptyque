@@ -22,6 +22,9 @@ import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Discover
+import uk.co.sallery.triptyque.logic.ScheduleException
+import uk.co.sallery.triptyque.logic.Scheduler
+import uk.co.sallery.triptyque.models.ScheduleUpdate
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.RefusedException
@@ -56,6 +59,7 @@ fun Application.configureRouting(
     library: Library,
     reachability: ReachabilityMonitor,
     discover: Discover,
+    scheduler: Scheduler,
 ) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -63,6 +67,7 @@ fun Application.configureRouting(
         exception<RoomException> { call, e ->
             call.respond(if (e.notFound) HttpStatusCode.NotFound else HttpStatusCode.BadRequest, ApiError(e.message!!))
         }
+        exception<ScheduleException> { call, e -> call.respond(HttpStatusCode.BadRequest, ApiError(e.message!!)) }
         exception<RefusedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<UnknownDeviceException> { call, e -> call.respond(HttpStatusCode.NotFound, ApiError(e.message!!)) }
         exception<LocalMeuralException> { call, e ->
@@ -157,6 +162,15 @@ fun Application.configureRouting(
             }
 
             get("/diagnostics") { call.respond(reachability.view()) }
+
+            route("/schedules") {
+                get { call.respond(scheduler.list()) }
+                get("/plays") { call.respond(scheduler.plays()) }
+                route("/{roomId}") {
+                    get { call.respond(scheduler.view(call.parameters["roomId"]!!)) }
+                    put { call.respond(scheduler.update(call.parameters["roomId"]!!, call.receive<ScheduleUpdate>())) }
+                }
+            }
 
             route("/discover") {
                 get { call.respond(discover.view()) }

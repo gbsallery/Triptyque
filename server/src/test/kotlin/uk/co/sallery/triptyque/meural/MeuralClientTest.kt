@@ -1,5 +1,7 @@
 package uk.co.sallery.triptyque.meural
 
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import kotlinx.coroutines.test.runTest
 import uk.co.sallery.triptyque.meural.FakeCloud.Companion.device
 import uk.co.sallery.triptyque.meural.FakeCloud.Companion.page
@@ -31,5 +33,44 @@ class MeuralClientTest {
     @Test
     fun `devices with a bad token is an auth failure`() = runTest {
         assertFailsWith<MeuralAuthException> { FakeCloud().meural().devices("stale") }
+    }
+}
+
+class MeuralCanvasCommandsTest {
+    private val requests = mutableListOf<String>()
+    private val client = MeuralClient(
+        MeuralConfig("https://meural.test/v1", "https://cognito.test", "https://accounts.test"),
+        io.ktor.client.engine.mock.MockEngine { request ->
+            requests += "${request.method.value} ${request.url.encodedPath} ${request.headers["Authorization"]} " +
+                String(request.body.toByteArray())
+            respond(
+                if (request.url.encodedPath.endsWith("/99")) "{}" else """{"data":{}}""",
+                if (request.url.encodedPath.endsWith("/99")) io.ktor.http.HttpStatusCode.BadRequest else io.ktor.http.HttpStatusCode.OK,
+                io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json"),
+            )
+        },
+    )
+
+    @Test
+    fun `showing an item posts it to the canvas`() = runTest {
+        client.showItem("tok", 7, 42)
+
+        assertEquals(listOf("POST /v1/devices/7/items/42 Token tok "), requests)
+    }
+
+    @Test
+    fun `changing settings sends only those settings`() = runTest {
+        client.updateDevice(
+            "tok",
+            7,
+            kotlinx.serialization.json.buildJsonObject { put("previewDuration", kotlinx.serialization.json.JsonPrimitive(3600)) },
+        )
+
+        assertEquals(listOf("PUT /v1/devices/7 Token tok {\"previewDuration\":3600}"), requests)
+    }
+
+    @Test
+    fun `a refused change is an error`() = runTest {
+        assertFailsWith<MeuralException> { client.updateDevice("tok", 99, kotlinx.serialization.json.JsonObject(emptyMap())) }
     }
 }

@@ -1,0 +1,310 @@
+package uk.co.sallery.triptyque.logic
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import org.slf4j.LoggerFactory
+import uk.co.sallery.triptyque.dao.DisplayState
+import uk.co.sallery.triptyque.dao.PlaysFile
+import uk.co.sallery.triptyque.dao.ScheduleFile
+import uk.co.sallery.triptyque.dao.ScheduleRun
+import uk.co.sallery.triptyque.dao.ScheduleStore
+import uk.co.sallery.triptyque.models.DisplayStatus
+import uk.co.sallery.triptyque.models.LibraryItem
+import uk.co.sallery.triptyque.models.PickOrder
+import uk.co.sallery.triptyque.models.PlayCount
+import uk.co.sallery.triptyque.models.RefreshMode
+import uk.co.sallery.triptyque.models.Room
+import uk.co.sallery.triptyque.models.Schedule
+import uk.co.sallery.triptyque.models.ScheduleUpdate
+import uk.co.sallery.triptyque.models.ScheduleView
+import java.time.Clock
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
+
+class ScheduleException(message: String) : Exception(message)
+
+/** The canvases as a schedule sees them: the Meural cloud in production, a fake in tests. */
+interface Frames {
+    /** Puts an item up on a canvas. */
+    suspend fun show(deviceId: Long, itemId: Long)
+
+    /** A canvas's settings, as Meural reports them. */
+    suspend fun settings(deviceId: Long): JsonObject
+
+    /** Changes some of a canvas's settings, leaving the rest alone. */
+    suspend fun update(deviceId: Long, settings: JsonObject)
+}
+
+/** [Frames] through Meural's cloud API. */
+class MeuralFrames(private val devices: Devices) : Frames {
+    override suspend fun show(deviceId: Long, itemId: Long) = devices.withMeural { showItem(it, deviceId, itemId) }
+
+    override suspend fun settings(deviceId: Long) = devices.withMeural { json(it, "/devices/$deviceId") }
+
+    override suspend fun update(deviceId: Long, settings: JsonObject) = devices.withMeural { updateDevice(it, deviceId, settings) }
+}
+
+/**
+ * Plays each room's schedule on its canvases.
+ *
+ * Every [TICK_SECONDS] it checks each switched-on schedule: canvases newly in the room (or all of them, when
+ * Triptyque starts or the schedule is switched on) get an item from the current collection, and once the
+ * schedule's interval has passed, its [RefreshMode] says which canvases get a new one. A collection is
+ * finished once every item in it has been shown, and the schedule moves on to the next, wrapping around.
+ *
+ * Meural shows an item sent from the cloud as a "preview" and then goes back to the canvas's own playlist,
+ * and canvases rotate playlists and follow Meural's scheduler by themselves. So while a schedule runs, it turns
+ * those off and lengthens the preview (see [HOLD]), re-sending each item before its preview ends; the canvas's
+ * own settings are kept and put back when the schedule is switched off.
+ */
+class Scheduler(
+    private val rooms: Rooms,
+    private val frames: Frames,
+    private val library: () -> List<LibraryItem>,
+    private val store: ScheduleStore,
+    private val clock: Clock = Clock.systemUTC(),
+    private val random: Random = Random.Default,
+) {
+    private val log = LoggerFactory.getLogger(Scheduler::class.java)
+    private val lock = Mutex()
+    private var file: ScheduleFile = store.load()
+    private var plays: Map<Long, PlayCount> = store.loadPlays().plays.associateBy { it.itemId }
+
+    /** Rooms whose canvases have all been given something since Triptyque started or the schedule was switched on. */
+    private val filled = ConcurrentHashMap.newKeySet<String>()
+    private val errors = ConcurrentHashMap<String, String>()
+
+    fun start(scope: CoroutineScope): Job = scope.launch {
+        while (isActive) {
+            try {
+                tick()
+            } catch (e: Exception) {
+                log.warn("Schedule tick failed", e)
+            }
+            delay(TICK_SECONDS * 1000)
+        }
+    }
+
+    /** Every room's schedule, including the empty, switched-off schedules of rooms that don't have one yet. */
+    suspend fun list(): List<ScheduleView> = lock.withLock { rooms.list().map { viewOf(it.id) } }
+
+    suspend fun view(roomId: String): ScheduleView = lock.withLock {
+        room(roomId)
+        viewOf(roomId)
+    }
+
+    suspend fun update(roomId: String, update: ScheduleUpdate): ScheduleView = lock.withLock {
+        room(roomId)
+        if (update.intervalMinutes !in 1..MAX_INTERVAL_MINUTES) {
+            throw ScheduleException("The interval must be between 1 and $MAX_INTERVAL_MINUTES minutes")
+        }
+        val collections = update.collections.map { it.trim() }.filter { it.isNotEmpty() }
+        if (update.enabled && collections.isEmpty()) throw ScheduleException("Add a collection before switching the schedule on")
+
+        val before = scheduleOf(roomId)
+        val after = Schedule(roomId, collections, update.order, update.mode, update.intervalMinutes, update.enabled)
+        var run = runOf(roomId)
+        if (before.enabled && !after.enabled) {
+            run?.let { restore(it, it.originals.keys) }
+            run = null
+            filled -= roomId
+            errors -= roomId
+        } else if (run != null && before.collections != after.collections) {
+            // Carry on with the same collection if it's still there; otherwise start from the top.
+            val current = before.collections.getOrNull(run.collectionIndex)
+            val index = after.collections.indexOf(current)
+            run = if (index >= 0) run.copy(collectionIndex = index) else run.copy(collectionIndex = 0, shown = emptyList())
+        }
+        if (!before.enabled && after.enabled) filled -= roomId
+        save(file.schedules.filter { it.roomId != roomId } + after, run, roomId)
+        viewOf(roomId)
+    }
+
+    /** How often each item has been shown for at least [COUNT_AFTER_SECONDS]. */
+    fun plays(): List<PlayCount> = plays.values.sortedByDescending { it.lastShownAt }
+
+    /** Runs every switched-on schedule once; [start] calls this every [TICK_SECONDS]. */
+    suspend fun tick() = lock.withLock {
+        val now = clock.instant().epochSecond
+        val known = rooms.list().associateBy { it.id }
+        for (schedule in file.schedules.filter { it.enabled }) {
+            val room = known[schedule.roomId] ?: continue
+            try {
+                val run = step(schedule, room, runOf(room.id) ?: ScheduleRun(room.id), now)
+                save(file.schedules, run, room.id)
+                errors -= room.id
+            } catch (e: Exception) {
+                log.warn("Schedule for {} failed", room.name, e)
+                errors[room.id] = e.message ?: e::class.simpleName ?: "Unknown error"
+            }
+        }
+    }
+
+    private suspend fun step(schedule: Schedule, room: Room, start: ScheduleRun, now: Long): ScheduleRun {
+        var run = start
+        val gone = run.originals.keys - room.deviceIds.toSet()
+        if (gone.isNotEmpty()) {
+            restore(run, gone)
+            run = run.copy(
+                originals = run.originals - gone,
+                orientations = run.orientations - gone,
+                displays = run.displays.filter { it.deviceId !in gone },
+            )
+        }
+        for (deviceId in room.deviceIds.filter { it !in run.originals }) {
+            val settings = frames.settings(deviceId)
+            frames.update(deviceId, HOLD)
+            run = run.copy(
+                originals = run.originals + (deviceId to JsonObject(settings.filterKeys { it in HOLD })),
+                orientations = run.orientations + (deviceId to (settings.text("orientation") ?: "horizontal")),
+            )
+        }
+
+        val showing = run.displays.associateBy { it.deviceId }
+        val targets: List<Long> = when {
+            filled.add(room.id) -> room.deviceIds
+            room.deviceIds.any { it !in showing } -> room.deviceIds.filter { it !in showing }
+            now - (run.lastChangeAt ?: 0) < schedule.intervalMinutes * 60L -> emptyList()
+            else -> when (schedule.mode) {
+                RefreshMode.ALL -> room.deviceIds
+                RefreshMode.ONE_AT_RANDOM -> listOf(room.deviceIds.random(random))
+                RefreshMode.OLDEST -> listOf(room.deviceIds.minBy { showing[it]?.since ?: 0 })
+            }
+        }
+
+        for (deviceId in targets) {
+            val onOthers = run.displays.filter { it.deviceId != deviceId }.map { it.itemId }.toSet()
+            val (item, next) = pick(schedule, run, run.orientations[deviceId], onOthers) ?: break
+            frames.show(deviceId, item.id)
+            run = next.copy(
+                shown = next.shown + item.id,
+                displays = next.displays.filter { it.deviceId != deviceId } + DisplayState(deviceId, item.id, now, now),
+                lastChangeAt = now,
+            )
+        }
+
+        run = run.copy(
+            displays = run.displays.map { display ->
+                var updated = display
+                if (now - display.sentAt >= RESEND_AFTER_SECONDS) {
+                    frames.show(display.deviceId, display.itemId)
+                    updated = updated.copy(sentAt = now)
+                }
+                if (!display.counted && now - display.since >= COUNT_AFTER_SECONDS) {
+                    count(display.itemId, now)
+                    updated = updated.copy(counted = true)
+                }
+                updated
+            },
+        )
+        return run
+    }
+
+    /**
+     * The next item for a canvas, and the run moved on to its collection: unseen items of the current collection
+     * first (those matching the canvas's orientation if there are any), then the next collection once every
+     * item in this one has been shown. Null if no collection has anything to show.
+     */
+    private fun pick(schedule: Schedule, start: ScheduleRun, orientation: String?, onOthers: Set<Long>): Pair<LibraryItem, ScheduleRun>? {
+        if (schedule.collections.isEmpty()) return null
+        val items = library()
+        var run = start.copy(collectionIndex = start.collectionIndex.mod(schedule.collections.size))
+        repeat(schedule.collections.size + 1) {
+            val name = schedule.collections[run.collectionIndex]
+            val pool = items.filter { name in it.collections }
+            val unseen = pool.filter { it.id !in run.shown }
+            val available = unseen.filter { it.id !in onOthers }
+            if (available.isNotEmpty()) {
+                val fitting = available.filter { fits(it, orientation) }.ifEmpty { available }
+                val chosen = if (schedule.order == PickOrder.IN_ORDER) fitting.first() else fitting.random(random)
+                return chosen to run
+            }
+            if (unseen.isNotEmpty()) return null // what's left of this collection is already up elsewhere
+            run = run.copy(collectionIndex = (run.collectionIndex + 1) % schedule.collections.size, shown = emptyList())
+        }
+        return null
+    }
+
+    private fun fits(item: LibraryItem, deviceOrientation: String?) = when (deviceOrientation) {
+        "vertical", "portrait" -> item.orientation != "landscape"
+        else -> item.orientation != "portrait"
+    }
+
+    private fun count(itemId: Long, now: Long) {
+        val before = plays[itemId]
+        plays = plays + (itemId to PlayCount(itemId, (before?.count ?: 0) + 1, now))
+        store.savePlays(PlaysFile(plays.values.toList()))
+    }
+
+    /** Puts back the canvases' own settings. Best effort: a canvas that can't be reached keeps the schedule's. */
+    private suspend fun restore(run: ScheduleRun, deviceIds: Set<Long>) {
+        for (deviceId in deviceIds) {
+            val original = run.originals[deviceId] ?: continue
+            try {
+                frames.update(deviceId, original)
+            } catch (e: Exception) {
+                log.warn("Couldn't restore the settings of canvas {}", deviceId, e)
+            }
+        }
+    }
+
+    private fun viewOf(roomId: String): ScheduleView {
+        val schedule = scheduleOf(roomId)
+        val run = runOf(roomId)?.takeIf { schedule.enabled } ?: return ScheduleView(schedule, error = errors[roomId])
+        val byId = library().associateBy { it.id }
+        val collection = schedule.collections.getOrNull(run.collectionIndex)
+        return ScheduleView(
+            schedule = schedule,
+            collection = collection,
+            shown = run.shown.size,
+            collectionSize = byId.values.count { collection in it.collections },
+            nextChangeAt = run.lastChangeAt?.plus(schedule.intervalMinutes * 60L),
+            displays = run.displays.map { DisplayStatus(it.deviceId, it.itemId, byId[it.itemId]?.title, byId[it.itemId]?.artist, it.since) },
+            error = errors[roomId],
+        )
+    }
+
+    private fun room(roomId: String): Room =
+        rooms.list().firstOrNull { it.id == roomId } ?: throw RoomException("No room $roomId", notFound = true)
+
+    private fun scheduleOf(roomId: String) = file.schedules.firstOrNull { it.roomId == roomId } ?: Schedule(roomId)
+
+    private fun runOf(roomId: String) = file.runs.firstOrNull { it.roomId == roomId }
+
+    private fun save(schedules: List<Schedule>, run: ScheduleRun?, roomId: String) {
+        file = ScheduleFile(schedules, file.runs.filter { it.roomId != roomId } + listOfNotNull(run))
+        store.save(file)
+    }
+
+    private fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    companion object {
+        const val TICK_SECONDS = 10L
+        const val COUNT_AFTER_SECONDS = 30L
+        const val MAX_INTERVAL_MINUTES = 24 * 60
+
+        /** How long Meural keeps an item sent from the cloud up, while a schedule runs. */
+        const val HOLD_SECONDS = 3600L
+
+        /** Items are re-sent this long after they were last sent, so the preview never runs out. */
+        const val RESEND_AFTER_SECONDS = HOLD_SECONDS - 300
+
+        /** The canvas settings a schedule takes over, and what it sets them to. */
+        val HOLD: JsonObject = JsonObject(
+            mapOf<String, JsonElement>(
+                "previewDuration" to JsonPrimitive(HOLD_SECONDS),
+                "galleryRotation" to JsonPrimitive(false),
+                "schedulerEnabled" to JsonPrimitive(false),
+            ),
+        )
+    }
+}

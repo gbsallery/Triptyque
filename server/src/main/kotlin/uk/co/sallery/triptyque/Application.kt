@@ -6,10 +6,13 @@ import uk.co.sallery.triptyque.dao.DiscoverStore
 import uk.co.sallery.triptyque.dao.LibraryStore
 import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.dao.RoomStore
+import uk.co.sallery.triptyque.dao.ScheduleStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
+import uk.co.sallery.triptyque.logic.MeuralFrames
+import uk.co.sallery.triptyque.logic.Scheduler
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
@@ -38,13 +41,16 @@ fun Application.module() {
     val devices = Devices(MeuralClient(meuralConfig), NetgearAuth(meuralConfig), CredentialStore(dataDir))
     val local = LocalMeural()
     val reachability = ReachabilityMonitor(devices, local).also { it.start(this) }
+    val rooms = Rooms(RoomStore(dataDir))
+    val library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(), scope = this)
+    val scheduler = Scheduler(rooms, MeuralFrames(devices), library::items, ScheduleStore(dataDir)).also { it.start(this) }
     triptyque(
         allowedHosts = config.property("triptyque.allowedHosts").getList(),
         devices = devices,
-        rooms = Rooms(RoomStore(dataDir)),
+        rooms = rooms,
         control = Control(devices, local),
         nowShowing = NowShowingService(devices, local),
-        library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(), scope = this),
+        library = library,
         reachability = reachability,
         discover = Discover(
             devices,
@@ -54,6 +60,7 @@ fun Application.module() {
             maker = ThumbnailMaker(),
             scope = this,
         ),
+        scheduler = scheduler,
     )
 }
 
@@ -67,8 +74,9 @@ fun Application.triptyque(
     library: Library,
     reachability: ReachabilityMonitor,
     discover: Discover,
+    scheduler: Scheduler,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover)
+    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler)
 }

@@ -68,3 +68,15 @@ The server checks every canvas over the local network once a minute (a read-only
 a day's history in memory. The **Health** page shows each canvas's recent checks, response time, Wi-Fi
 signal and when Meural's online service last heard from it, with the likely cause of any drop-outs.
 
+
+## Schedules
+
+Each room can have a schedule (the **Schedule** page): Library collections played one after another, a
+new item every few minutes on every canvas, one at random, or the one changed longest ago. Schedules run
+in the server, so it must be running for them to play; they live in `~/.triptyque/schedules.json`, and
+how often each item has been shown (for 30 seconds or more) in `plays.json`.
+
+Meural shows an item sent from the cloud only for the canvas's *preview duration*, and canvases rotate
+playlists and follow Meural's own scheduler by themselves. While a schedule runs it turns those off and
+sets a one-hour preview, re-sending items before it runs out; switching the schedule off (or moving a
+canvas out of the room) puts the canvas's own settings back.

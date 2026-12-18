@@ -1,0 +1,256 @@
+<script lang="ts">
+	import { api, type Device, type ScheduleUpdate, type ScheduleView } from './api';
+	import type { Room } from './rooms';
+	import { move } from './rooms';
+	import { MODES, addable, draftOf, isChanged, until } from './schedule';
+
+	let {
+		room,
+		view,
+		collections,
+		devices,
+		onsaved
+	}: {
+		room: Room;
+		view: ScheduleView;
+		/** Every collection in the Library, with its size. */
+		collections: { name: string; count: number }[];
+		devices: Device[];
+		onsaved: (view: ScheduleView) => void;
+	} = $props();
+
+	// The form starts from the saved schedule and is reset to it after each save.
+	// svelte-ignore state_referenced_locally
+	let draft = $state<ScheduleUpdate>(draftOf(view.schedule));
+	let adding = $state('');
+	let saving = $state(false);
+	let error = $state<string | null>(null);
+	let now = $state(Date.now());
+
+	const changed = $derived(isChanged(draft, view.schedule));
+	const sizes = $derived(new Map(collections.map((c) => [c.name, c.count])));
+	const choices = $derived(
+		addable(
+			collections.map((c) => c.name),
+			draft.collections
+		)
+	);
+	const names = $derived(new Map(devices.map((d) => [d.id, d.name])));
+
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(timer);
+	});
+
+	function add() {
+		if (adding) draft.collections.push(adding);
+		adding = '';
+	}
+
+	async function save(next: ScheduleUpdate) {
+		if (next.enabled && !view.schedule.enabled) {
+			const ok = confirm(
+				`Start this schedule on ${room.name}'s canvases?\n\n` +
+					"While it runs, Triptyque turns off each canvas's own playlist rotation and Meural's scheduler, " +
+					'and keeps the items it sends up for longer. Switching the schedule off puts those settings back.'
+			);
+			if (!ok) return;
+		}
+		saving = true;
+		error = null;
+		try {
+			const saved = await api<ScheduleView>(`schedules/${room.id}`, { method: 'PUT', body: next });
+			draft = draftOf(saved.schedule);
+			onsaved(saved);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			saving = false;
+		}
+	}
+</script>
+
+<section class="rounded border border-gray-200 p-5">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<h2 class="text-lg font-semibold">{room.name}</h2>
+		<div class="flex items-center gap-3">
+			<span
+				class={view.schedule.enabled
+					? 'rounded-full bg-green-100 px-2.5 py-0.5 text-sm text-green-800'
+					: 'rounded-full bg-gray-100 px-2.5 py-0.5 text-sm text-gray-600'}
+			>
+				{view.schedule.enabled ? 'Running' : 'Off'}
+			</span>
+			<button
+				type="button"
+				class="rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-50"
+				disabled={saving || (!view.schedule.enabled && draft.collections.length === 0)}
+				onclick={() => save({ ...draft, enabled: !view.schedule.enabled })}
+			>
+				{view.schedule.enabled ? 'Switch off' : 'Switch on'}
+			</button>
+		</div>
+	</div>
+	{#if room.deviceIds.length === 0}
+		<p class="mt-1 text-sm text-gray-500">This room has no canvases yet.</p>
+	{/if}
+
+	{#if view.schedule.enabled}
+		<div class="mt-3 text-sm text-gray-700">
+			{#if view.collection}
+				Playing <span class="font-medium">{view.collection}</span>: {view.shown} of {view.collectionSize}
+				shown.
+			{/if}
+			{#if view.nextChangeAt}
+				Next change {until(view.nextChangeAt, now)}.
+			{/if}
+		</div>
+		{#if view.displays.length > 0}
+			<ul class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+				{#each view.displays as display (display.deviceId)}
+					<li class="min-w-0">
+						<p class="truncate text-xs text-gray-500">
+							{names.get(display.deviceId) ?? `Canvas ${display.deviceId}`}
+						</p>
+						<div class="mt-1 aspect-square overflow-hidden rounded bg-gray-100">
+							<img
+								src={`/api/library/thumbs/${display.itemId}`}
+								alt=""
+								class="h-full w-full object-cover"
+								onerror={(e) => e.currentTarget.classList.add('invisible')}
+							/>
+						</div>
+						<p class="mt-1 truncate text-sm" title={display.title ?? ''}>
+							{display.title ?? 'Untitled'}
+						</p>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	{/if}
+	{#if view.error}
+		<p class="mt-3 text-sm text-red-700" role="alert">Last problem: {view.error}</p>
+	{/if}
+
+	<h3 class="mt-5 text-sm font-medium text-gray-700">Collections, played in this order</h3>
+	{#if draft.collections.length === 0}
+		<p class="mt-2 text-sm text-gray-500">None yet: add one below.</p>
+	{:else}
+		<ol class="mt-2 divide-y divide-gray-100 rounded border border-gray-200">
+			{#each draft.collections as name, i (name)}
+				<li class="flex items-center gap-3 px-3 py-2 text-sm">
+					<span class="w-5 text-gray-400">{i + 1}</span>
+					<span class="min-w-0 flex-1 truncate">
+						{name}
+						<span class="text-gray-500">
+							{sizes.has(name) ? `${sizes.get(name)} items` : 'not in the Library'}
+						</span>
+					</span>
+					<button
+						type="button"
+						class="px-1 text-gray-600 disabled:opacity-30"
+						aria-label={`Move ${name} up`}
+						disabled={i === 0}
+						onclick={() => (draft.collections = move(draft.collections, i, i - 1))}
+					>
+						↑
+					</button>
+					<button
+						type="button"
+						class="px-1 text-gray-600 disabled:opacity-30"
+						aria-label={`Move ${name} down`}
+						disabled={i === draft.collections.length - 1}
+						onclick={() => (draft.collections = move(draft.collections, i, i + 1))}
+					>
+						↓
+					</button>
+					<button
+						type="button"
+						class="px-1 text-red-700"
+						aria-label={`Remove ${name}`}
+						onclick={() => draft.collections.splice(i, 1)}
+					>
+						✕
+					</button>
+				</li>
+			{/each}
+		</ol>
+	{/if}
+	<div class="mt-2 flex gap-2">
+		<label class="sr-only" for={`add-${room.id}`}>Add a collection</label>
+		<select
+			id={`add-${room.id}`}
+			class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm"
+			bind:value={adding}
+		>
+			<option value="">Add a collection…</option>
+			{#each choices as name (name)}
+				<option value={name}>{name} ({sizes.get(name)})</option>
+			{/each}
+		</select>
+		<button
+			type="button"
+			class="rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50"
+			disabled={!adding}
+			onclick={add}
+		>
+			Add
+		</button>
+	</div>
+
+	<div class="mt-5 grid gap-4 text-sm sm:grid-cols-3">
+		<fieldset>
+			<legend class="font-medium text-gray-700">Pick items</legend>
+			<label class="mt-1 flex items-center gap-2">
+				<input type="radio" value="in-order" bind:group={draft.order} /> In order
+			</label>
+			<label class="flex items-center gap-2">
+				<input type="radio" value="random" bind:group={draft.order} /> At random
+			</label>
+		</fieldset>
+		<label class="block">
+			<span class="font-medium text-gray-700">Every</span>
+			<span class="mt-1 flex items-center gap-2">
+				<input
+					type="number"
+					min="1"
+					max="1440"
+					class="w-20 rounded border border-gray-300 px-2 py-1"
+					bind:value={draft.intervalMinutes}
+				/>
+				minutes
+			</span>
+		</label>
+		<label class="block">
+			<span class="font-medium text-gray-700">Then</span>
+			<select class="mt-1 w-full rounded border border-gray-300 px-2 py-1" bind:value={draft.mode}>
+				{#each MODES as mode (mode.value)}
+					<option value={mode.value}>{mode.label}</option>
+				{/each}
+			</select>
+		</label>
+	</div>
+
+	<div class="mt-5 flex items-center gap-3">
+		<button
+			type="button"
+			class="rounded bg-gray-900 px-4 py-1.5 text-sm text-white disabled:opacity-40"
+			disabled={!changed || saving}
+			onclick={() => save(draft)}
+		>
+			Save
+		</button>
+		{#if changed}
+			<button
+				type="button"
+				class="text-sm text-gray-600 underline"
+				onclick={() => (draft = draftOf(view.schedule))}
+			>
+				Undo changes
+			</button>
+		{/if}
+		{#if error}
+			<p class="text-sm text-red-700" role="alert">{error}</p>
+		{/if}
+	</div>
+</section>

@@ -5,12 +5,17 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.get
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
@@ -146,6 +151,25 @@ class MeuralClient(
         }
     }
 
+    /** Puts an item up on a canvas (Meural shows it for the canvas's preview duration). */
+    suspend fun showItem(accessToken: String, deviceId: Long, itemId: Long) {
+        val response = authorised(HttpMethod.Post, "/devices/$deviceId/items/$itemId", accessToken)
+        if (!response.status.isSuccess()) {
+            throw MeuralException("Meural couldn't show item $itemId on canvas $deviceId: ${response.status} ${response.bodyAsText().take(200)}")
+        }
+    }
+
+    /** Changes some of a canvas's settings, e.g. `{"previewDuration": 3600}`. */
+    suspend fun updateDevice(accessToken: String, deviceId: Long, settings: JsonObject) {
+        val response = authorised(HttpMethod.Put, "/devices/$deviceId", accessToken) {
+            contentType(ContentType.Application.Json)
+            setBody(settings)
+        }
+        if (!response.status.isSuccess()) {
+            throw MeuralException("Meural couldn't change canvas $deviceId's settings: ${response.status} ${response.bodyAsText().take(200)}")
+        }
+    }
+
     /** A single Meural record (e.g. `/galleries/{id}`), as Meural sent it. */
     suspend fun json(accessToken: String, path: String): JsonObject {
         val response = authorisedGet(path, accessToken)
@@ -191,13 +215,22 @@ class MeuralClient(
         return response.body<Page<T>>()
     }
 
-    private suspend fun authorisedGet(path: String, accessToken: String, query: Map<String, Any> = emptyMap()): HttpResponse {
-        val response = http.get(url(path)) {
+    private suspend fun authorisedGet(path: String, accessToken: String, query: Map<String, Any> = emptyMap()): HttpResponse =
+        authorised(HttpMethod.Get, path, accessToken) { query.forEach { (k, v) -> parameter(k, v) } }
+
+    private suspend fun authorised(
+        method: HttpMethod,
+        path: String,
+        accessToken: String,
+        configure: HttpRequestBuilder.() -> Unit = {},
+    ): HttpResponse {
+        val response = http.request(url(path)) {
+            this.method = method
             header(HttpHeaders.Authorization, "Token $accessToken")
             header(HttpHeaders.Accept, "application/json")
             header("x-meural-api-version", "4")
             header("x-meural-source-platform", "web")
-            query.forEach { (k, v) -> parameter(k, v) }
+            configure()
         }
         if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
             throw MeuralAuthException("Meural rejected the access token")

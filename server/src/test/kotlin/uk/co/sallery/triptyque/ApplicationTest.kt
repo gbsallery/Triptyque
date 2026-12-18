@@ -22,11 +22,14 @@ import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.dao.DiscoverStore
 import uk.co.sallery.triptyque.dao.LibraryStore
 import uk.co.sallery.triptyque.dao.RoomStore
+import uk.co.sallery.triptyque.dao.ScheduleStore
 import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
+import uk.co.sallery.triptyque.logic.MeuralFrames
+import uk.co.sallery.triptyque.logic.Scheduler
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
@@ -77,10 +80,11 @@ class ApplicationTest {
 
     private fun ApplicationTestBuilder.app() = application {
         val devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock)
+        val rooms = Rooms(RoomStore(dataDir))
         triptyque(
             allowedHosts = emptyList(),
             devices = devices,
-            rooms = Rooms(RoomStore(dataDir)),
+            rooms = rooms,
             control = Control(devices, LocalMeural(canvases)),
             nowShowing = NowShowingService(devices, LocalMeural(canvases), cloud.clock),
             library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(canvases), this, cloud.clock),
@@ -93,6 +97,7 @@ class ApplicationTest {
                 this,
                 cloud.clock,
             ),
+            scheduler = Scheduler(rooms, MeuralFrames(devices), { emptyList() }, ScheduleStore(dataDir), cloud.clock),
             reachability = ReachabilityMonitor(devices, LocalMeural(canvases, connectRetryDelaysMillis = emptyList()), cloud.clock)
                 .also { reachability = it },
         )
@@ -408,5 +413,29 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.OK, playlist.status)
         assertContains(playlist.bodyAsText(), "Nighthawks")
         assertEquals(HttpStatusCode.BadRequest, client.get("/api/discover/playlists/abc").status)
+    }
+
+    @Test
+    fun `a room's schedule can be read and saved, and bad ones are refused`() = testApplication {
+        app()
+        signIn("secret")
+        val room = Json.parseToJsonElement(postJson("/api/rooms", """{"name":"Hall"}""").bodyAsText()).jsonObject["id"]!!.jsonPrimitive.content
+
+        val empty = client.get("/api/schedules").bodyAsText()
+        assertContains(empty, "\"roomId\":\"$room\"")
+        assertContains(empty, "\"enabled\":false")
+
+        val saved = sendJson(
+            "PUT",
+            "/api/schedules/$room",
+            """{"collections":["Sea"],"order":"in-order","mode":"oldest","intervalMinutes":10,"enabled":false}""",
+        )
+        assertEquals(HttpStatusCode.OK, saved.status)
+        assertContains(client.get("/api/schedules/$room").bodyAsText(), "\"mode\":\"oldest\"")
+
+        val bad = sendJson("PUT", "/api/schedules/$room", """{"collections":[],"order":"random","mode":"all","intervalMinutes":5,"enabled":true}""")
+        assertEquals(HttpStatusCode.BadRequest, bad.status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/schedules/nope").status)
+        assertEquals("[]", client.get("/api/schedules/plays").bodyAsText())
     }
 }

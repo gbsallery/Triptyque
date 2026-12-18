@@ -1,0 +1,259 @@
+package uk.co.sallery.triptyque.logic
+
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import uk.co.sallery.triptyque.dao.RoomStore
+import uk.co.sallery.triptyque.dao.ScheduleStore
+import uk.co.sallery.triptyque.models.LibraryItem
+import uk.co.sallery.triptyque.models.PickOrder
+import uk.co.sallery.triptyque.models.RefreshMode
+import uk.co.sallery.triptyque.models.ScheduleUpdate
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.io.path.createTempDirectory
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class SchedulerTest {
+    private class TestClock(var seconds: Long = 1_000_000) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId?) = this
+        override fun instant(): Instant = Instant.ofEpochSecond(seconds)
+    }
+
+    private class FakeFrames(private val orientations: Map<Long, String>) : Frames {
+        val shown = mutableListOf<Pair<Long, Long>>()
+        val settings = orientations.keys.associateWith {
+            mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
+                "previewDuration" to JsonPrimitive(60),
+                "galleryRotation" to JsonPrimitive(true),
+                "schedulerEnabled" to JsonPrimitive(true),
+                "imageDuration" to JsonPrimitive(1800),
+            )
+        }
+
+        override suspend fun show(deviceId: Long, itemId: Long) {
+            shown += deviceId to itemId
+        }
+
+        override suspend fun settings(deviceId: Long) =
+            JsonObject(settings.getValue(deviceId) + ("orientation" to JsonPrimitive(orientations.getValue(deviceId))))
+
+        override suspend fun update(deviceId: Long, settings: JsonObject) {
+            this.settings.getValue(deviceId).putAll(settings)
+        }
+
+        fun showing(deviceId: Long) = shown.last { it.first == deviceId }.second
+    }
+
+    private val dir = createTempDirectory("triptyque-schedules")
+    private val clock = TestClock()
+    private val frames = FakeFrames(mapOf(1L to "horizontal", 2L to "vertical", 3L to "horizontal"))
+    private val rooms = Rooms(RoomStore(dir))
+
+    private fun item(id: Long, orientation: String, vararg collections: String) =
+        LibraryItem(id, "Item $id", "Artist", null, "image", orientation, collections.toList())
+
+    private var items = listOf(
+        item(10, "landscape", "Sea"),
+        item(11, "portrait", "Sea"),
+        item(12, "landscape", "Sea"),
+        item(13, "landscape", "Sea"),
+        item(20, "landscape", "Hills"),
+        item(21, "portrait", "Hills"),
+    )
+
+    private fun scheduler(random: Random = Random(1)) = Scheduler(rooms, frames, { items }, ScheduleStore(dir), clock, random)
+
+    private suspend fun room(vararg devices: Long): String {
+        val room = rooms.create("Hall")
+        devices.forEach { rooms.assign(it, room.id) }
+        return room.id
+    }
+
+    private fun update(
+        collections: List<String> = listOf("Sea", "Hills"),
+        order: PickOrder = PickOrder.IN_ORDER,
+        mode: RefreshMode = RefreshMode.ALL,
+        enabled: Boolean = true,
+    ) = ScheduleUpdate(collections, order, mode, 5, enabled)
+
+    @Test
+    fun `switching a schedule on takes over the canvases and fills them, matching orientation`() = runTest {
+        val roomId = room(1, 2)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+
+        scheduler.tick()
+
+        assertEquals(listOf(1L to 10L, 2L to 11L), frames.shown, "the landscape canvas gets a landscape item, the portrait one a portrait")
+        assertEquals(JsonPrimitive(3600L), frames.settings[1]!!["previewDuration"])
+        assertEquals(JsonPrimitive(false), frames.settings[2]!!["galleryRotation"])
+        assertEquals(JsonPrimitive(false), frames.settings[2]!!["schedulerEnabled"])
+        val view = scheduler.view(roomId)
+        assertEquals("Sea", view.collection)
+        assertEquals(2, view.shown)
+        assertEquals(4, view.collectionSize)
+        assertEquals(clock.seconds + 300, view.nextChangeAt)
+    }
+
+    @Test
+    fun `nothing changes until the interval passes, then every canvas is refreshed`() = runTest {
+        val roomId = room(1, 2)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+
+        clock.seconds += 299
+        scheduler.tick()
+        assertEquals(2, frames.shown.size)
+
+        clock.seconds += 1
+        scheduler.tick()
+        assertEquals(listOf(1L to 12L, 2L to 13L), frames.shown.drop(2), "no portrait items left in Sea, so the portrait canvas takes a landscape one")
+    }
+
+    @Test
+    fun `once every item in a collection has been shown, the next collection starts, then it wraps around`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        repeat(7) {
+            scheduler.tick()
+            clock.seconds += 300
+        }
+
+        assertEquals(listOf(10L, 12L, 13L, 11L, 20L, 21L, 10L), frames.shown.map { it.second })
+        assertEquals("Sea", scheduler.view(roomId).collection)
+    }
+
+    @Test
+    fun `one canvas at random, or the one changed longest ago`() = runTest {
+        val roomId = room(1, 2, 3)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update(mode = RefreshMode.OLDEST))
+        scheduler.tick()
+        clock.seconds += 300
+        scheduler.tick()
+        assertEquals(4, frames.shown.size)
+        val changed = frames.shown.last().first
+        clock.seconds += 300
+        scheduler.tick()
+        assertTrue(frames.shown.last().first != changed, "the next change goes to a canvas that hasn't changed since the start")
+
+        scheduler.update(roomId, update(mode = RefreshMode.ONE_AT_RANDOM))
+        clock.seconds += 300
+        scheduler.tick()
+        assertEquals(6, frames.shown.size)
+    }
+
+    @Test
+    fun `random order picks from the current collection without repeats`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler(Random(42))
+        scheduler.update(roomId, update(collections = listOf("Sea"), order = PickOrder.RANDOM))
+        repeat(4) {
+            scheduler.tick()
+            clock.seconds += 300
+        }
+
+        assertEquals(setOf(10L, 11L, 12L, 13L), frames.shown.map { it.second }.toSet())
+    }
+
+    @Test
+    fun `an item is counted once it has been up for half a minute`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+        clock.seconds += 20
+        scheduler.tick()
+        assertEquals(emptyList(), scheduler.plays())
+
+        clock.seconds += 10
+        scheduler.tick()
+        clock.seconds += 10
+        scheduler.tick()
+
+        assertEquals(1, scheduler.plays().single { it.itemId == 10L }.count)
+        assertEquals(1, Scheduler(rooms, frames, { items }, ScheduleStore(dir), clock).plays().single().count, "kept on disk")
+    }
+
+    @Test
+    fun `an item is re-sent before Meural's preview runs out`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update().copy(intervalMinutes = 24 * 60))
+        scheduler.tick()
+
+        clock.seconds += Scheduler.RESEND_AFTER_SECONDS
+        scheduler.tick()
+
+        assertEquals(listOf(1L to 10L, 1L to 10L), frames.shown)
+    }
+
+    @Test
+    fun `switching a schedule off puts the canvases' own settings back`() = runTest {
+        val roomId = room(1, 2)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+
+        scheduler.update(roomId, update(enabled = false))
+        clock.seconds += 600
+        scheduler.tick()
+
+        assertEquals(JsonPrimitive(60), frames.settings[1]!!["previewDuration"])
+        assertEquals(JsonPrimitive(true), frames.settings[2]!!["galleryRotation"])
+        assertEquals(JsonPrimitive(true), frames.settings[2]!!["schedulerEnabled"])
+        assertEquals(2, frames.shown.size, "nothing more is shown")
+        assertEquals(null, scheduler.view(roomId).collection)
+    }
+
+    @Test
+    fun `a canvas moved out of the room gets its settings back`() = runTest {
+        val roomId = room(1, 2)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+
+        rooms.assign(2, null)
+        scheduler.tick()
+
+        assertEquals(JsonPrimitive(true), frames.settings[2]!!["galleryRotation"])
+        assertEquals(listOf(1L), scheduler.view(roomId).displays.map { it.deviceId })
+    }
+
+    @Test
+    fun `a restart refills every canvas and carries on with the same collection`() = runTest {
+        val roomId = room(1)
+        val first = scheduler()
+        first.update(roomId, update())
+        repeat(5) {
+            first.tick()
+            clock.seconds += 300
+        }
+        assertEquals("Hills", first.view(roomId).collection)
+        assertEquals(20L, frames.showing(1))
+
+        scheduler().tick()
+
+        assertEquals(21L, frames.showing(1), "the restart fills the canvas at once, with the rest of Hills")
+    }
+
+    @Test
+    fun `invalid schedules are refused`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler()
+
+        assertFailsWith<ScheduleException> { scheduler.update(roomId, update(collections = emptyList())) }
+        assertFailsWith<ScheduleException> { scheduler.update(roomId, update().copy(intervalMinutes = 0)) }
+        assertFailsWith<RoomException> { scheduler.update("nope", update()) }
+    }
+}

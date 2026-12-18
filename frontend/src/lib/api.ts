@@ -126,6 +126,42 @@ export type CanvasNetwork = {
 	canForget: boolean;
 };
 
+export type PickOrder = 'in-order' | 'random';
+export type RefreshMode = 'all' | 'one-at-random' | 'oldest';
+
+/** What a room's canvases show: its collections, played one after another. */
+export type Schedule = {
+	roomId: string;
+	collections: string[];
+	order: PickOrder;
+	mode: RefreshMode;
+	intervalMinutes: number;
+	enabled: boolean;
+};
+
+export type ScheduleUpdate = Omit<Schedule, 'roomId'>;
+
+export type DisplayStatus = {
+	deviceId: number;
+	itemId: number;
+	title: string | null;
+	artist: string | null;
+	since: number;
+};
+
+export type ScheduleView = {
+	schedule: Schedule;
+	collection: string | null;
+	shown: number;
+	collectionSize: number;
+	nextChangeAt: number | null;
+	displays: DisplayStatus[];
+	error: string | null;
+};
+
+/** How often an item has been on a canvas for at least half a minute. */
+export type PlayCount = { itemId: number; count: number; lastShownAt: number };
+
 /** A Meural playlist in the membership catalogue. */
 export type Playlist = {
 	id: number;
