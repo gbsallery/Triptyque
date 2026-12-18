@@ -22,6 +22,8 @@ class MeuralClientTest {
 
         assertEquals(listOf("A", "B", "C", "D"), devices.map { it.alias })
         assertEquals("https://img.test/3.jpeg", devices[2].currentImage)
+        assertEquals("walnut", devices[2].frameModel?.color)
+        assertEquals(300L, devices[2].frameStatus?.currentItem)
         assertEquals(2, cloud.log.count { it == "meural.test /v1/user/devices" })
     }
 

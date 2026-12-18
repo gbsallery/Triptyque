@@ -20,7 +20,7 @@
 </svelte:head>
 
 <header class="border-b border-gray-200 bg-white">
-	<nav class="mx-auto flex max-w-5xl items-center gap-6 px-6 py-3">
+	<nav class="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3">
 		<span class="text-lg font-semibold">Triptyque</span>
 		{#each links as link (link.href)}
 			<a
@@ -34,6 +34,6 @@
 	</nav>
 </header>
 
-<main class="mx-auto max-w-5xl px-6 py-8">
+<main class="mx-auto max-w-6xl px-6 py-8">
 	{@render children()}
 </main>

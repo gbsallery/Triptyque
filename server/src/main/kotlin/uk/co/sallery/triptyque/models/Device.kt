@@ -13,6 +13,10 @@ data class Device(
     val localIp: String?,
     /** URL of a thumbnail of the image the canvas is currently showing, if Meural reports one. */
     val currentImage: String?,
+    /** Wood of the physical frame, e.g. "walnut" or "birch", if Meural reports it. */
+    val frameColor: String? = null,
+    /** How the canvas fits images to its screen: "contain" letterboxes, crop modes fill the screen. */
+    val fillMode: String? = null,
 )
 
 fun MeuralDevice.toDevice() = Device(
@@ -22,6 +26,8 @@ fun MeuralDevice.toDevice() = Device(
     orientation = orientation,
     localIp = localIp,
     currentImage = currentImage,
+    frameColor = frameModel?.color,
+    fillMode = fillMode,
 )
 
 @Serializable

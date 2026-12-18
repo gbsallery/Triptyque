@@ -132,7 +132,8 @@ class FakeCloud(
     companion object {
         fun device(id: Long, alias: String) =
             """{"id":$id,"alias":"$alias","status":"online","orientation":"vertical","localIp":"10.0.0.$id",""" +
-                """"currentImage":"https://img.test/$id.jpeg","productKey":"MEU$id","galleryIds":[1,2]}"""
+                """"currentImage":"https://img.test/$id.jpeg","productKey":"MEU$id","galleryIds":[1,2],""" +
+                """"frameModel":{"color":"walnut","sizeInches":"21"},"frameStatus":{"currentItem":${id * 100},"sleep":false}}"""
 
         fun page(isLast: Boolean, vararg devices: String) =
             """{"count":${devices.size},"message":"","data":[${devices.joinToString(",")}],"isLast":$isLast,"isPaginated":true}"""

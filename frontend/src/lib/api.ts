@@ -10,6 +10,10 @@ export type Device = {
 	localIp: string | null;
 	/** Thumbnail of what the canvas is currently showing. */
 	currentImage: string | null;
+	/** Wood of the physical frame, e.g. "walnut" or "birch". */
+	frameColor?: string | null;
+	/** How the canvas fits images: "contain" letterboxes; crop modes fill the screen. */
+	fillMode?: string | null;
 };
 
 /** Result of a sign-in step: connected, or NETGEAR wants a verification code. */

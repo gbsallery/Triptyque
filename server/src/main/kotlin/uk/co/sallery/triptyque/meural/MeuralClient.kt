@@ -26,6 +26,22 @@ data class MeuralDevice(
     val orientation: String? = null,
     val localIp: String? = null,
     val currentImage: String? = null,
+    /** How images are fitted to the screen, e.g. "contain" or "auto crop". */
+    val fillMode: String? = null,
+    val frameModel: MeuralFrameModel? = null,
+    val frameStatus: MeuralFrameStatus? = null,
+)
+
+/** The physical frame: wood [color] (e.g. walnut, birch) and screen size. */
+@Serializable
+data class MeuralFrameModel(val color: String? = null, val sizeInches: String? = null)
+
+/** Live status the canvas last reported to the cloud. */
+@Serializable
+data class MeuralFrameStatus(
+    val currentItem: Long? = null,
+    val currentGallery: Long? = null,
+    val sleep: Boolean? = null,
 )
 
 @Serializable

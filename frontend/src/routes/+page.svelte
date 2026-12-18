@@ -10,7 +10,7 @@
 </script>
 
 {#snippet grid(devices: NonNullable<typeof data.devices>)}
-	<ul class="grid grid-cols-2 gap-6 sm:grid-cols-4">
+	<ul class="grid grid-cols-1 items-center gap-10 sm:grid-cols-2 md:grid-cols-3">
 		{#each devices as device (device.id)}
 			<li><DevicePreview {device} /></li>
 		{/each}
