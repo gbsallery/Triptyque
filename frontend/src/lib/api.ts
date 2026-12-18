@@ -167,7 +167,7 @@ export type PhotoprismAlbumPage = {
 };
 
 export type SourceKind =
-	'library-collection' | 'meural-playlist' | 'meural-item' | 'photoprism-album';
+	'library-collection' | 'meural-playlist' | 'meural-item' | 'photoprism-album' | 'sd-card';
 
 /** Where a Triptyque Collection's items come from. */
 export type CurationSource = { kind: SourceKind; ref: string; title: string };
@@ -195,6 +195,9 @@ export type CuratedItem = {
 	photoHash?: string | null;
 	width?: number | null;
 	height?: number | null;
+	/** Set for a video on a canvas's SD card: that canvas, which alone can play it. */
+	sdCanvas?: number | null;
+	sdKey?: number | null;
 };
 
 export type CurationSummary = {

@@ -33,3 +33,20 @@
 | Meural cloud upload (`POST /items`) | 200 MB a video (`maxVideoSize`) | fetched when shown | any canvas, as photos are now |
 | SD card, copied on by hand | the card (3.7 GB free on the middle one) | yes | only the canvas holding the card |
 | Postcard | an image; not tried with video | no (temporary) | the canvas it's sent to |
+
+## Playing a chosen SD-card video (18 Dec 2026, middle canvas, watched in the room)
+
+- `control_command/change_item/<key>` sets `current_item` to the key but blanks the screen; it doesn't play it.
+- `control_command/change_gallery/1` resumes the card at the video it played last (Silbury Hill, twice), whatever
+  `change_item` chose.
+- `control_command/set_key/right/` while the card plays moves to its next video (Silbury Hill → Lake district rain).
+- While the card plays, `current_item` is the playing video's key; `control_check/video/` isn't reliable (it read
+  false while Silbury Hill played).
+
+So Triptyque plays a chosen video by starting the card, then swiping right until `current_item` is its key
+(`SdCardPlayer`), and counts it over once `current_item` moves on or the canvas leaves the card.
+
+Built: an **SD card** source (one per canvas; tick it on Library → SD cards) whose videos schedules play only on
+that canvas, each to its end: the canvas sits out changes while it plays and changes at the next check after.
+A card holding a single video may loop it, in which case the canvas keeps it until it's taken off the card's
+source or the schedule is switched off.

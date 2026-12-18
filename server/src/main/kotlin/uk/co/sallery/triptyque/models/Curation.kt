@@ -17,6 +17,9 @@ enum class SourceKind {
 
     /** A Photoprism album, moment, place, month or folder; ref is its uid. */
     @SerialName("photoprism-album") PHOTOPRISM_ALBUM,
+
+    /** The videos on a canvas's SD card; ref is the canvas's id. They play only on that canvas. */
+    @SerialName("sd-card") SD_CARD,
 }
 
 @Serializable
@@ -35,7 +38,7 @@ data class TriptyqueCollection(
 /** One item a Triptyque Collection holds. */
 @Serializable
 data class CuratedItem(
-    /** "meural:<id>" or "photoprism:<uid>". */
+    /** "meural:<id>", "photoprism:<uid>" or "sdcard:<canvas id>:<key>". */
     val key: String,
     val title: String?,
     val artist: String? = null,
@@ -53,6 +56,9 @@ data class CuratedItem(
     val photoHash: String? = null,
     val width: Int? = null,
     val height: Int? = null,
+    /** An SD-card video's canvas and its place ([uk.co.sallery.triptyque.meural.SdVideo.key]) on that canvas's card. */
+    val sdCanvas: Long? = null,
+    val sdKey: Int? = null,
 )
 
 @Serializable

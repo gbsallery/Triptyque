@@ -31,6 +31,7 @@ class CurationSources(
     val playlist: suspend (id: Long) -> List<CuratedItem>,
     val meuralItem: suspend (id: Long) -> CuratedItem,
     val photoprismAlbum: suspend (uid: String) -> List<CuratedItem>,
+    val sdCard: suspend (deviceId: Long) -> List<CuratedItem> = { emptyList() },
 )
 
 /**
@@ -130,7 +131,7 @@ class Curation(
 
     private fun validSource(source: CurationSource) {
         val ok = when (source.kind) {
-            SourceKind.MEURAL_PLAYLIST, SourceKind.MEURAL_ITEM -> source.ref.toLongOrNull()?.let { it > 0 } == true
+            SourceKind.MEURAL_PLAYLIST, SourceKind.MEURAL_ITEM, SourceKind.SD_CARD -> source.ref.toLongOrNull()?.let { it > 0 } == true
             SourceKind.PHOTOPRISM_ALBUM -> Regex("^[a-z0-9]{8,32}$").matches(source.ref)
             SourceKind.LIBRARY_COLLECTION -> source.ref.isNotBlank()
         }
@@ -157,7 +158,7 @@ class Curation(
                 if (item.key in collection.excluded) continue
                 val known = byId[meuralId]
                 byId[meuralId] = known?.copy(collections = (known.collections + collection.id).distinct())
-                    ?: LibraryItem(meuralId, item.title, item.artist, null, item.type, item.orientation, listOf(collection.id))
+                    ?: LibraryItem(meuralId, item.title, item.artist, null, item.type, item.orientation, listOf(collection.id), onlyOn = item.sdCanvas)
             }
         }
         return byId.values.toList()
@@ -172,6 +173,14 @@ class Curation(
         return resolved.sources.values.asSequence().flatMap { it.items }
             .firstOrNull { it.photoHash != null && photoId(it.key) == id }
             ?.let { PhotoToUpload(it.key.removePrefix(PHOTO), it.photoHash!!, it.title, it.width ?: 0, it.height ?: 0) }
+    }
+
+    /** The SD-card video a schedule's item id ([photoId] of its key) stands for; null for anything else. */
+    fun sdVideo(id: Long): SdVideoToPlay? {
+        if (id >= 0) return null
+        return resolved.sources.values.asSequence().flatMap { it.items }
+            .firstOrNull { it.sdCanvas != null && it.sdKey != null && photoId(it.key) == id }
+            ?.let { SdVideoToPlay(it.sdCanvas!!, it.sdKey!!, it.title) }
     }
 
     /** The collection for a Library collection [name], made if needed: used to carry older schedules over. */
@@ -210,6 +219,7 @@ class Curation(
                 SourceKind.MEURAL_PLAYLIST -> sources.playlist(source.ref.toLong())
                 SourceKind.MEURAL_ITEM -> listOf(sources.meuralItem(source.ref.toLong()))
                 SourceKind.PHOTOPRISM_ALBUM -> sources.photoprismAlbum(source.ref)
+                SourceKind.SD_CARD -> sources.sdCard(source.ref.toLong())
             }.map { it.copy(source = source.title) }
             ResolvedSource(now, items)
         } catch (e: Exception) {
@@ -298,10 +308,11 @@ class Curation(
         private const val PHOTO = "photoprism:"
 
         /** What a schedule shows for an item: its Meural id, or for a Photoprism photo the id that stands for it. */
-        fun playableId(item: CuratedItem): Long? = item.meuralId ?: item.photoHash?.let { photoId(item.key) }
+        fun playableId(item: CuratedItem): Long? =
+            item.meuralId ?: item.photoHash?.let { photoId(item.key) } ?: item.sdKey?.let { photoId(item.key) }
 
         /**
-         * A Photoprism photo's id in schedules: negative, so it never clashes with a Meural item's, stable across
+         * A Photoprism photo's or SD-card video's id in schedules: negative, so it never clashes with a Meural item's, stable across
          * restarts (it's made from the photo's key), and small enough for the browser to read exactly.
          */
         fun photoId(key: String): Long {

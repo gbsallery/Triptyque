@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, type CanvasSdCard, type SdCards } from '#lib';
+	import { api, CurateToggle, type CanvasSdCard, type SdCards } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -74,6 +74,16 @@
 					{busy === card.deviceId ? 'Starting…' : 'Play'}
 				</button>
 			</div>
+			<CurateToggle
+				source={{
+					kind: 'sd-card',
+					ref: String(card.deviceId),
+					title: `${card.deviceName} SD card`
+				}}
+			/>
+			<p class="text-xs text-gray-500">
+				Ticked, schedules can play these videos on this canvas, each to its end.
+			</p>
 			<ul class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
 				{#each card.videos as video (video.key)}
 					<li>

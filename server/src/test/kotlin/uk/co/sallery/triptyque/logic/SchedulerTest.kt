@@ -59,6 +59,11 @@ class SchedulerTest {
             this.settings.getValue(deviceId).putAll(settings)
         }
 
+        /** Items that end by themselves (SD-card videos), and whether each is still playing. */
+        val videos = mutableMapOf<Long, Boolean>()
+
+        override suspend fun playing(deviceId: Long, itemId: Long): Boolean? = videos[itemId]
+
         fun showing(deviceId: Long) = shown.last { it.first == deviceId }.second
     }
 
@@ -417,5 +422,39 @@ class SchedulerTest {
         frames.slow.complete(Unit)
         change.join()
         assertTrue(scheduler.view(roomId).displays.single { it.deviceId == 3L }.itemId != before.getValue(3))
+    }
+
+    @Test
+    fun `an SD-card video plays only on its own canvas, to its end, and isn't re-sent`() = runTest {
+        val roomId = room(1, 3)
+        items = listOf(
+            LibraryItem(-5, "Rain", null, null, "video", null, listOf("Sea"), onlyOn = 3),
+            item(10, "landscape", "Sea"),
+            item(12, "landscape", "Sea"),
+            item(13, "landscape", "Sea"),
+            item(20, "landscape", "Sea"),
+        )
+        frames.videos[-5L] = true
+        val scheduler = scheduler()
+        scheduler.update(roomId, update(collections = listOf("Sea")))
+
+        scheduler.tick()
+        assertEquals(10L, frames.showing(1), "canvas 1 can't play canvas 3's video")
+        assertEquals(-5L, frames.showing(3))
+
+        clock.seconds += 301
+        scheduler.tick()
+        assertTrue(frames.showing(1) != 10L, "canvas 1 changes on time")
+        assertEquals(-5L, frames.showing(3), "canvas 3 keeps its video while it plays")
+        clock.seconds += Scheduler.RESEND_AFTER_SECONDS + 1
+        scheduler.tick()
+        assertEquals(1, frames.shown.count { it == 3L to -5L }, "sent once, never re-sent while it plays")
+
+        clock.seconds += 60
+        frames.videos[-5L] = false
+        val before = frames.showing(1)
+        scheduler.tick()
+        assertTrue(frames.showing(3) != -5L, "once the video is over canvas 3 changes, without waiting for the interval")
+        assertEquals(before, frames.showing(1), "canvas 1 isn't due yet")
     }
 }

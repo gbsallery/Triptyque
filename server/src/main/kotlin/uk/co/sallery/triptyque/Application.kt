@@ -6,6 +6,11 @@ import uk.co.sallery.triptyque.logic.ConfirmingFrames
 import uk.co.sallery.triptyque.logic.Curation
 import uk.co.sallery.triptyque.logic.PhotoprismUploads
 import uk.co.sallery.triptyque.logic.UploadingFrames
+import uk.co.sallery.triptyque.logic.ScheduleException
+import uk.co.sallery.triptyque.logic.SdCanvas
+import uk.co.sallery.triptyque.logic.SdCardFrames
+import uk.co.sallery.triptyque.logic.SdCardPlayer
+import uk.co.sallery.triptyque.meural.Swipe
 import uk.co.sallery.triptyque.dao.CurationStore
 import kotlinx.coroutines.launch
 import io.ktor.server.application.Application
@@ -68,14 +73,29 @@ fun Application.module() {
     val photoprism = Photoprism(PhotoprismStore(dataDir), PhotoprismClient())
     val uploads = PhotoprismUploads(dataDir, photoprism, devices)
     lateinit var scheduler: Scheduler
-    val curation = Curation(CurationStore(dataDir), curationSources(library, discover, devices, photoprism), usedBy = { scheduler.roomsUsing(it) })
     val ips = java.util.concurrent.ConcurrentHashMap<Long, String>()
-    val currentItem: suspend (Long) -> Long? = { deviceId ->
-        val ip = ips[deviceId] ?: devices.list().firstOrNull { it.id == deviceId }?.localIp?.takeIf { it.isNotBlank() }
+    val ipOf: suspend (Long) -> String? = { deviceId ->
+        ips[deviceId] ?: devices.list().firstOrNull { it.id == deviceId }?.localIp?.takeIf { it.isNotBlank() }
             ?.also { ips[deviceId] = it }
-        ip?.let { local.galleryStatus(it).currentItem }
     }
-    val frames = UploadingFrames(ConfirmingFrames(MeuralFrames(devices), currentItem), curation::photo, uploads::upload)
+    val sdCanvas = object : SdCanvas {
+        private suspend fun ip(deviceId: Long) = ipOf(deviceId) ?: throw ScheduleException("Canvas $deviceId isn't on the network")
+        override suspend fun card(deviceId: Long) = local.sdCard(ip(deviceId))
+        override suspend fun status(deviceId: Long) = local.galleryStatus(ip(deviceId))
+        override suspend fun start(deviceId: Long, galleryId: String) = local.playSdCard(ip(deviceId), galleryId)
+        override suspend fun next(deviceId: Long) = local.swipe(ip(deviceId), Swipe.RIGHT)
+    }
+    val curation = Curation(
+        CurationStore(dataDir),
+        curationSources(library, discover, devices, photoprism, sdCanvas),
+        usedBy = { scheduler.roomsUsing(it) },
+    )
+    val currentItem: suspend (Long) -> Long? = { deviceId -> ipOf(deviceId)?.let { local.galleryStatus(it).currentItem } }
+    val frames = SdCardFrames(
+        UploadingFrames(ConfirmingFrames(MeuralFrames(devices), currentItem), curation::photo, uploads::upload),
+        curation::sdVideo,
+        SdCardPlayer(sdCanvas),
+    )
     scheduler = Scheduler(rooms, frames, curation::playableItems, ScheduleStore(dataDir))
     launch {
         // Schedules made before Triptyque Collections named Library collections: carry each over to a collection.
@@ -126,7 +146,7 @@ fun Application.triptyque(
 }
 
 /** How Curation reads each kind of source, from the app's services. */
-private fun curationSources(library: Library, discover: Discover, devices: Devices, photoprism: Photoprism) = CurationSources(
+private fun curationSources(library: Library, discover: Discover, devices: Devices, photoprism: Photoprism, sd: SdCanvas) = CurationSources(
     libraryItems = library::items,
     playlist = { id ->
         discover.playlist(id).items.map {
@@ -154,6 +174,18 @@ private fun curationSources(library: Library, discover: Discover, devices: Devic
                 photoHash = photo.hash,
                 width = photo.width,
                 height = photo.height,
+            )
+        }
+    },
+    sdCard = { deviceId ->
+        sd.card(deviceId)?.videos.orEmpty().map { video ->
+            CuratedItem(
+                key = "sdcard:$deviceId:${video.key}",
+                title = video.title.substringBeforeLast('.').ifBlank { video.title },
+                type = "video",
+                source = "",
+                sdCanvas = deviceId,
+                sdKey = video.key,
             )
         }
     },

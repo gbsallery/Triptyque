@@ -154,17 +154,17 @@ class CurationTest {
 
     @Test
     fun `Photoprism photos read before upload details were kept are read again`() = runTest {
-        val old = CurationSources({ library }, { emptyList() }, { error("unused") }) { uid ->
+        val old = CurationSources({ library }, { emptyList() }, { error("unused") }, photoprismAlbum = { uid ->
             listOf(CuratedItem("photoprism:${uid}p1", "Snap", thumb = "photoprism/previews/feed0001", source = ""))
-        }
+        })
         val first = Curation(CurationStore(dir), old)
         val mine = first.create("Photos")
         first.addSource(mine.id, photos, wait = true)
         assertEquals(0, first.collections().single().playableCount)
 
-        val now = CurationSources({ library }, { emptyList() }, { error("unused") }) { uid ->
+        val now = CurationSources({ library }, { emptyList() }, { error("unused") }, photoprismAlbum = { uid ->
             listOf(CuratedItem("photoprism:${uid}p1", "Snap", thumb = "photoprism/previews/feed0001", source = "", photoHash = "feed0001"))
-        }
+        })
         val restarted = Curation(CurationStore(dir), now)
         restarted.refresh(stale = true)
 
@@ -192,5 +192,24 @@ class CurationTest {
         curation.uncurate(playlist)
         assertEquals(null, curation.curatedOnly(playlist))
         assertEquals(listOf("Hopper", "Mixed"), curation.collections().map { it.collection.name }, "the others stay")
+    }
+
+    @Test
+    fun `an SD card's videos play under ids of their own, only on its canvas`() = runTest {
+        val withCard = CurationSources({ library }, { emptyList() }, { error("unused") }, { emptyList() }, sdCard = { deviceId ->
+            listOf(CuratedItem("sdcard:$deviceId:2", "Silbury Hill", type = "video", source = "", sdCanvas = deviceId, sdKey = 2))
+        })
+        val curation = Curation(CurationStore(dir), withCard)
+        val card = CurationSource(SourceKind.SD_CARD, "57042", "Middle's SD card")
+        val own = curation.curate(card)
+        curation.resolve(card)
+
+        val video = curation.playableItems().single()
+        assertEquals(listOf(own.id), video.collections)
+        assertEquals(57042L, video.onlyOn)
+        assertEquals(Curation.photoId("sdcard:57042:2"), video.id)
+        assertEquals(SdVideoToPlay(57042, 2, "Silbury Hill"), curation.sdVideo(video.id))
+        assertEquals(null, curation.photo(video.id), "not a photo to upload")
+        assertFailsWith<CurationException> { curation.curate(CurationSource(SourceKind.SD_CARD, "middle", "Bad")) }
     }
 }

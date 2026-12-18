@@ -4,7 +4,8 @@ const KINDS: Record<SourceKind, string> = {
 	'library-collection': 'Library collection',
 	'meural-playlist': 'Meural playlist',
 	'meural-item': 'Meural artwork',
-	'photoprism-album': 'Photoprism'
+	'photoprism-album': 'Photoprism',
+	'sd-card': 'SD card'
 };
 
 /** What kind of thing a source is, in words. */

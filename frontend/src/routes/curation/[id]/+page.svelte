@@ -224,6 +224,14 @@
 						<div class="aspect-square w-full overflow-hidden rounded bg-gray-100">
 							{#if item.thumb}
 								<CropPreview src={`/api/${item.thumb}`} class={out ? 'opacity-30 grayscale' : ''} />
+							{:else if item.sdCanvas != null}
+								<div
+									class="flex h-full w-full items-center justify-center bg-gray-800 text-4xl text-white"
+									class:opacity-30={out}
+									aria-hidden="true"
+								>
+									▶
+								</div>
 							{/if}
 						</div>
 						{#if out}
@@ -232,7 +240,7 @@
 							>
 								Left out
 							</span>
-						{:else if item.meuralId == null && !item.photoHash}
+						{:else if item.meuralId == null && !item.photoHash && item.sdCanvas == null}
 							<span
 								class="absolute top-1 left-1 rounded bg-white/90 px-1.5 py-0.5 text-xs text-gray-700"
 							>

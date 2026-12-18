@@ -14,6 +14,8 @@ data class LibraryItem(
     val orientation: String?,
     /** Names of the collections it appears in: "Your uploads", galleries and albums. */
     val collections: List<String>,
+    /** The one canvas that can show it (an SD-card video plays only on the canvas holding the card), if any. */
+    val onlyOn: Long? = null,
 )
 
 /** Progress of a library refresh. [expected] grows as each collection reports its size. */

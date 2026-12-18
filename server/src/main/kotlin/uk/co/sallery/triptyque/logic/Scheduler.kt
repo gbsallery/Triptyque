@@ -45,6 +45,12 @@ interface Frames {
 
     /** Changes some of a canvas's settings, leaving the rest alone. */
     suspend fun update(deviceId: Long, settings: JsonObject)
+
+    /**
+     * For an item that ends by itself (an SD-card video), whether it's still playing on the canvas; null for
+     * everything else, which stays up until the schedule changes it.
+     */
+    suspend fun playing(deviceId: Long, itemId: Long): Boolean? = null
 }
 
 /** [Frames] through Meural's cloud API. */
@@ -241,10 +247,24 @@ class Scheduler(
             }
         }
 
-        run = showOn(schedule, room, run, targets, now, problems)
+        // An SD-card video plays to its end: its canvas sits out changes until then, and changes as soon as it's over.
+        val videos = library().filter { it.onlyOn != null }.map { it.id }.toSet()
+        val playing = mutableSetOf<Long>()
+        val ended = mutableSetOf<Long>()
+        for (display in run.displays.filter { it.itemId in videos && it.deviceId in ready }) {
+            var still: Boolean? = null
+            attempt(display.deviceId, "check on video ${display.itemId}") { still = frames.playing(display.deviceId, display.itemId) }
+            when (still) {
+                true -> playing += display.deviceId
+                false -> ended += display.deviceId
+                null -> {}
+            }
+        }
+        val due = targets - playing
+        run = showOn(schedule, room, run, (due + ended).distinct(), now, problems, resetTimer = due.isNotEmpty())
 
         val resent = coroutineScope {
-            run.displays.filter { now - it.sentAt >= RESEND_AFTER_SECONDS }
+            run.displays.filter { now - it.sentAt >= RESEND_AFTER_SECONDS && it.itemId !in videos }
                 .map { display -> async { display.deviceId.takeIf { attempt(it, "re-send item ${display.itemId}") { frames.show(it, display.itemId) } } } }
                 .awaitAll()
                 .filterNotNull()
@@ -281,7 +301,7 @@ class Scheduler(
         var planned = run
         for (deviceId in targets) {
             val elsewhere = planned.displays.filter { it.deviceId != deviceId }.map { it.itemId } + picks.map { it.second.id }
-            val (item, next) = pick(schedule, planned, run.orientations[deviceId], elsewhere.toSet(), mustFit) ?: break
+            val (item, next) = pick(schedule, planned, deviceId, run.orientations[deviceId], elsewhere.toSet(), mustFit) ?: break
             picks += deviceId to item
             planned = next.copy(shown = next.shown + item.id)
         }
@@ -404,6 +424,7 @@ class Scheduler(
     private fun pick(
         schedule: Schedule,
         start: ScheduleRun,
+        deviceId: Long,
         orientation: String?,
         onOthers: Set<Long>,
         mustFit: Boolean = false,
@@ -413,7 +434,7 @@ class Scheduler(
         var run = start.copy(collectionIndex = start.collectionIndex.mod(schedule.collections.size))
         repeat(schedule.collections.size + 1) {
             val name = schedule.collections[run.collectionIndex]
-            val pool = items.filter { name in it.collections }
+            val pool = items.filter { name in it.collections && (it.onlyOn == null || it.onlyOn == deviceId) }
             val unseen = pool.filter { it.id !in run.shown }
             val available = unseen.filter { it.id !in onOthers }
             if (mustFit && available.none { fits(it, orientation) }) {
