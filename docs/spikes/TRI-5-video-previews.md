@@ -47,3 +47,43 @@ the local API at times (two of four did during the spike), so it is not reliable
   `currentImage` already points at the GIF in that case (it may be a still). The lookup above works either way.
 - Content copied onto storage by some route other than the Meural app or web upload was not tested. Nothing like
   that appeared on these frames, and the local API would not serve it if it existed.
+
+## Follow-up: videos on the Dining Room canvases' SD cards (18 Dec 2026)
+
+Asked on the card: can the videos on the Dining Room canvases' SD cards be shown as a Collection?
+
+**Short answer: they can be listed (by name, per canvas), but not previewed, and each plays only on the
+canvas whose card holds it.**
+
+What the canvases' local API says (read-only calls):
+
+- `get_galleries_json/` lists a gallery `{"id": "1", "name": "meural1", "type": "external"}` on all three Dining
+  Room canvases: the SD card. (The spike above missed it: it only looked at cloud galleries.)
+- `get_frame_items_by_gallery_json/1/` lists the card's files, different on each canvas:
+
+  | Canvas | Videos |
+  |---|---|
+  | Dining room left (192.168.1.254) | Lake district clouds.mp4 |
+  | Dining Room middle (192.168.1.161) | Lake district rain.mp4, Silbury Hill.mp4 |
+  | Dining room right (192.168.1.22) | Tamadot pond.mp4, Dusk in the gardens.mp4, Asni over pool.mp4, Garden clouds.mp4 |
+
+  Each entry looks like `{"title": "Silbury Hill.mp4", "author": "External", "type": "video", "src": "",
+  "thumb": "", "id": 2, "key": 2, "external_id": "2", "play_in_browser": false}`. `id` is the same for every file
+  on a card (it seems to name the card), so a file is identified by `key` / `external_id`.
+- `src` and `thumb` are empty and `play_in_browser` is false: the canvas won't hand the file over, so Triptyque
+  can't make a thumbnail or preview. These videos are not in the Meural cloud either, so Meural has no item ids
+  for them and the cloud's "show item" command (which schedules use) can't play them.
+- `get_gallery_status_json/` reports `{"current_gallery": "1", "current_item": "2"}` while a canvas plays from
+  its card, so Triptyque can tell when an SD-card video is showing, and which card it's on (not which file:
+  `current_item` is the shared `id`).
+- Playing one would go through the local API: `control_command/change_gallery/1` and then presumably
+  `control_command/change_item/<key>`. The frame's own web UI defines `change_item` but never calls it, so what it
+  expects is unconfirmed; trying it means sending commands to a real canvas.
+
+What a "SD card" collection could therefore be:
+
+1. **Listing**: a collection per canvas (or one, tagged by canvas) of its card's videos, titles only, with a
+   placeholder instead of a thumbnail. Read-only, safe, small.
+2. **Playing from Triptyque**: a Play button and/or schedules that include SD-card videos, sending the local
+   commands above to the right canvas. Needs a test on a real canvas to confirm `change_item`, and schedules would
+   need to know an SD-card video belongs to one canvas only.
