@@ -122,13 +122,16 @@ class Photoprism(
     }
 
     /** A thumbnail, fetched from Photoprism (which is local, so it isn't kept). */
-    suspend fun thumbnail(hash: String): ByteArray? {
+    suspend fun thumbnail(hash: String): ByteArray? = image(hash, "fit_720")
+
+    /** A photo as a JPEG at Photoprism's [size] (e.g. fit_1920), or null if it has none. */
+    suspend fun image(hash: String, size: String): ByteArray? {
         if (!HASH.matches(hash)) return null
         val credentials = store.load() ?: return null
         val token = previewToken ?: runCatching {
             (client.config(credentials.url, credentials.appPassword)["previewToken"] as? JsonPrimitive)?.contentOrNull
         }.getOrNull().orEmpty().ifEmpty { "public" }.also { previewToken = it }
-        return client.thumbnail(credentials.url, credentials.appPassword, hash, token)
+        return client.thumbnail(credentials.url, credentials.appPassword, hash, token, size)
     }
 
     private fun credentials() = store.load() ?: throw PhotoprismNotConnectedException()

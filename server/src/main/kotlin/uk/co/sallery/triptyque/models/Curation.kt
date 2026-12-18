@@ -49,13 +49,17 @@ data class CuratedItem(
     val meuralId: Long? = null,
     /** Which of the collection's sources it came from. */
     val source: String,
+    /** A Photoprism photo's hash and size, for uploading it to Meural when it's first shown. */
+    val photoHash: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
 )
 
 @Serializable
 data class CollectionSummary(
     val collection: TriptyqueCollection,
     val itemCount: Int,
-    /** Items a schedule can play: not left out, and on Meural. */
+    /** Items a schedule can play: not left out, and on Meural or a Photoprism photo (uploaded when first shown). */
     val playableCount: Int,
     /** Sources that couldn't be read last time, with why. */
     val problems: List<String> = emptyList(),

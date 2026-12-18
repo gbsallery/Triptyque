@@ -24,6 +24,8 @@ import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Curation
 import uk.co.sallery.triptyque.logic.CurationException
 import uk.co.sallery.triptyque.logic.Discover
+import uk.co.sallery.triptyque.logic.PhotoToUpload
+import uk.co.sallery.triptyque.logic.PhotoprismUploads
 import uk.co.sallery.triptyque.models.CurationSource
 import uk.co.sallery.triptyque.models.Exclusion
 import uk.co.sallery.triptyque.models.NewCollection
@@ -71,6 +73,7 @@ fun Application.configureRouting(
     scheduler: Scheduler,
     photoprism: Photoprism,
     curation: Curation,
+    uploads: PhotoprismUploads,
 ) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -198,6 +201,18 @@ fun Application.configureRouting(
                 }
                 // Uncropped thumbnails. (Square crops were served as /thumbs and /covers, which browsers may still
                 // hold for a week: new paths make sure they fetch these.)
+                route("/uploads") {
+                    get { call.respond(uploads.all().toList()) }
+                    // Uploads a photo to Meural (again, if it already has been) and says how long it took.
+                    post {
+                        val photo = call.receive<PhotoToUpload>()
+                        call.respond(uploads.timedUpload(photo))
+                    }
+                    delete("/{uid}") {
+                        uploads.remove(call.parameters["uid"]!!)
+                        call.respond(HttpStatusCode.NoContent)
+                    }
+                }
                 get("/previews/{hash}") { call.respondJpeg(photoprism.thumbnail(call.parameters["hash"]!!)) }
                 get("/cover-previews/{uid}") { call.respondJpeg(photoprism.cover(call.parameters["uid"]!!)) }
             }
@@ -284,7 +299,8 @@ fun Application.configureRouting(
                 }
                 get("/thumbs/{id}") {
                     val id = call.parameters["id"]?.toLongOrNull()
-                    val jpeg = id?.let { library.thumbnail(it) }
+                    // Below zero: a Photoprism photo in a schedule, maybe not yet on Meural.
+                    val jpeg = id?.let { if (it < 0) curation.photo(it)?.let { p -> photoprism.thumbnail(p.hash) } else library.thumbnail(it) }
                     if (jpeg == null) {
                         call.respond(HttpStatusCode.NotFound, ApiError("No preview for that item"))
                         return@get

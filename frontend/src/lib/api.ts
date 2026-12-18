@@ -188,9 +188,13 @@ export type CuratedItem = {
 	orientation: string | null;
 	/** Path of its thumbnail under /api. */
 	thumb: string | null;
-	/** Set when a schedule can show it (it's on Meural). */
+	/** Set when it's on Meural. */
 	meuralId: number | null;
 	source: string;
+	/** Set for a Photoprism photo, which is uploaded to Meural when it's first shown. */
+	photoHash?: string | null;
+	width?: number | null;
+	height?: number | null;
 };
 
 export type CurationSummary = {

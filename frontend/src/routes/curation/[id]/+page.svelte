@@ -237,7 +237,7 @@
 							>
 								Left out
 							</span>
-						{:else if item.meuralId == null}
+						{:else if item.meuralId == null && !item.photoHash}
 							<span
 								class="absolute top-1 left-1 rounded bg-white/90 px-1.5 py-0.5 text-xs text-gray-700"
 							>

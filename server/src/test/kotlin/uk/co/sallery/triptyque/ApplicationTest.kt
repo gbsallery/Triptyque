@@ -33,6 +33,7 @@ import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.Curation
 import uk.co.sallery.triptyque.logic.CurationSources
 import uk.co.sallery.triptyque.logic.MeuralFrames
+import uk.co.sallery.triptyque.logic.PhotoprismUploads
 import uk.co.sallery.triptyque.logic.Photoprism
 import uk.co.sallery.triptyque.photoprism.FakePhotoprism
 import uk.co.sallery.triptyque.photoprism.PhotoprismClient
@@ -122,6 +123,12 @@ class ApplicationTest {
             scheduler = Scheduler(rooms, MeuralFrames(devices), { emptyList() }, ScheduleStore(dataDir), cloud.clock),
             reachability = ReachabilityMonitor(devices, LocalMeural(canvases, connectRetryDelaysMillis = emptyList()), cloud.clock)
                 .also { reachability = it },
+            uploads = PhotoprismUploads(
+                dataDir,
+                Photoprism(PhotoprismStore(dataDir), PhotoprismClient(FakePhotoprism().engine)),
+                devices,
+                cloud.clock,
+            ),
             webDir = webDir,
         )
     }

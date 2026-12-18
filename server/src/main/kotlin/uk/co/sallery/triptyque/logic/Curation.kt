@@ -130,7 +130,7 @@ class Curation(
         val byId = linkedMapOf<Long, LibraryItem>()
         for (collection in file.collections) {
             for (item in itemsOf(collection)) {
-                val meuralId = item.meuralId ?: continue
+                val meuralId = playableId(item) ?: continue
                 if (item.key in collection.excluded) continue
                 val known = byId[meuralId]
                 byId[meuralId] = known?.copy(collections = (known.collections + collection.id).distinct())
@@ -138,6 +138,17 @@ class Curation(
             }
         }
         return byId.values.toList()
+    }
+
+    /**
+     * The Photoprism photo a schedule's item id ([photoId]) stands for, so it can be uploaded to Meural before it is
+     * shown; null for Meural items and ids no collection holds.
+     */
+    fun photo(id: Long): PhotoToUpload? {
+        if (id >= 0) return null
+        return resolved.sources.values.asSequence().flatMap { it.items }
+            .firstOrNull { it.photoHash != null && photoId(it.key) == id }
+            ?.let { PhotoToUpload(it.key.removePrefix(PHOTO), it.photoHash!!, it.title, it.width ?: 0, it.height ?: 0) }
     }
 
     /** The collection for a Library collection [name], made if needed: used to carry older schedules over. */
@@ -213,7 +224,7 @@ class Curation(
         return CollectionSummary(
             collection = collection,
             itemCount = items.size,
-            playableCount = items.count { it.meuralId != null && it.key !in collection.excluded },
+            playableCount = items.count { playableId(it) != null && it.key !in collection.excluded },
             problems = collection.sources.mapNotNull { s -> resolved.sources[keyOf(s)]?.problem?.let { "${s.title}: $it" } },
         )
     }
@@ -253,5 +264,22 @@ class Curation(
 
     companion object {
         val MAX_AGE: Duration = Duration.ofHours(6)
+
+        private const val PHOTO = "photoprism:"
+
+        /** What a schedule shows for an item: its Meural id, or for a Photoprism photo the id that stands for it. */
+        fun playableId(item: CuratedItem): Long? = item.meuralId ?: item.photoHash?.let { photoId(item.key) }
+
+        /**
+         * A Photoprism photo's id in schedules: negative, so it never clashes with a Meural item's, stable across
+         * restarts (it's made from the photo's key), and small enough for the browser to read exactly.
+         */
+        fun photoId(key: String): Long {
+            var hash = -0x340d631b7bdddcdbL // FNV-1a 64-bit offset basis
+            for (byte in key.toByteArray()) {
+                hash = (hash xor (byte.toLong() and 0xff)) * 0x100000001b3L
+            }
+            return -((hash and 0xF_FFFF_FFFF_FFFFL) + 1)
+        }
     }
 }

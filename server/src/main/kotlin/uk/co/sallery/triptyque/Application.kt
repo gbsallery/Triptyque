@@ -3,6 +3,8 @@ package uk.co.sallery.triptyque
 import uk.co.sallery.triptyque.models.CuratedItem
 import uk.co.sallery.triptyque.logic.CurationSources
 import uk.co.sallery.triptyque.logic.Curation
+import uk.co.sallery.triptyque.logic.PhotoprismUploads
+import uk.co.sallery.triptyque.logic.UploadingFrames
 import uk.co.sallery.triptyque.dao.CurationStore
 import kotlinx.coroutines.launch
 import io.ktor.server.application.Application
@@ -63,9 +65,11 @@ fun Application.module() {
         scope = this,
     )
     val photoprism = Photoprism(PhotoprismStore(dataDir), PhotoprismClient())
+    val uploads = PhotoprismUploads(dataDir, photoprism, devices)
     lateinit var scheduler: Scheduler
     val curation = Curation(CurationStore(dataDir), curationSources(library, discover, devices, photoprism), usedBy = { scheduler.roomsUsing(it) })
-    scheduler = Scheduler(rooms, MeuralFrames(devices), curation::playableItems, ScheduleStore(dataDir))
+    val frames = UploadingFrames(MeuralFrames(devices), curation::photo, uploads::upload)
+    scheduler = Scheduler(rooms, frames, curation::playableItems, ScheduleStore(dataDir))
     launch {
         // Schedules made before Triptyque Collections named Library collections: carry each over to a collection.
         scheduler.migrate(isCollection = { id -> curation.collections().any { it.collection.id == id } }) { name ->
@@ -87,6 +91,7 @@ fun Application.module() {
         scheduler = scheduler,
         photoprism = photoprism,
         curation = curation,
+        uploads = uploads,
         webDir = config.propertyOrNull("triptyque.webDir")?.getString()?.takeIf { it.isNotBlank() }?.let { Path(it) },
     )
 }
@@ -104,11 +109,12 @@ fun Application.triptyque(
     scheduler: Scheduler,
     photoprism: Photoprism,
     curation: Curation,
+    uploads: PhotoprismUploads,
     webDir: Path? = null,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism, curation)
+    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism, curation, uploads)
     configureWeb(webDir)
 }
 
@@ -138,6 +144,9 @@ private fun curationSources(library: Library, discover: Discover, devices: Devic
                 },
                 thumb = photo.hash?.let { "photoprism/previews/$it" },
                 source = "",
+                photoHash = photo.hash,
+                width = photo.width,
+                height = photo.height,
             )
         }
     },

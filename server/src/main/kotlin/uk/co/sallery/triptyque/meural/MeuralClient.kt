@@ -8,6 +8,12 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.forms.FormDataContent
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
+import io.ktor.http.Headers
+import io.ktor.http.Parameters
+import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.request.header
@@ -166,6 +172,56 @@ class MeuralClient(
         }
     }
 
+    /** Uploads a JPEG to the account as a new item, named [name], and returns it. */
+    suspend fun uploadImage(accessToken: String, jpeg: ByteArray, filename: String, name: String?): MeuralItem {
+        val response = authorised(HttpMethod.Post, "/items", accessToken) {
+            timeout { requestTimeoutMillis = UPLOAD_TIMEOUT_MILLIS }
+            setBody(
+                MultiPartFormDataContent(
+                    formData {
+                        append(
+                            "image",
+                            jpeg,
+                            Headers.build {
+                                append(HttpHeaders.ContentType, "image/jpeg")
+                                append(HttpHeaders.ContentDisposition, "filename=\"$filename\"")
+                            },
+                        )
+                    },
+                ),
+            )
+        }
+        if (!response.status.isSuccess()) {
+            throw MeuralException("Meural refused the upload: ${response.status} ${response.detail()}")
+        }
+        val item = response.body<Single<JsonObject>>().data.toMeuralItem()
+        if (name != null) {
+            val renamed = authorised(HttpMethod.Put, "/items/${item.id}", accessToken) {
+                setBody(FormDataContent(Parameters.build { append("name", name) }))
+            }
+            if (!renamed.status.isSuccess()) {
+                throw MeuralException("Meural couldn't name item ${item.id}: ${renamed.status} ${renamed.detail()}")
+            }
+        }
+        return item
+    }
+
+    /** Deletes one of the account's own items (Meural also takes it out of any galleries). */
+    suspend fun deleteItem(accessToken: String, id: Long) {
+        // Meural's answer claims a body it doesn't send, so only its status is read.
+        val status = http.prepareRequest(url("/items/$id")) {
+            method = HttpMethod.Delete
+            header(HttpHeaders.Authorization, "Token $accessToken")
+            header("x-meural-api-version", "4")
+        }.execute { it.status }
+        if (status == HttpStatusCode.Unauthorized || status == HttpStatusCode.Forbidden) {
+            throw MeuralAuthException("Meural rejected the access token")
+        }
+        if (!status.isSuccess() && status != HttpStatusCode.NotFound) {
+            throw MeuralException("Meural couldn't delete item $id: $status")
+        }
+    }
+
     /** Changes some of a canvas's settings, e.g. `{"previewDuration": 3600}`. */
     suspend fun updateDevice(accessToken: String, deviceId: Long, settings: JsonObject) {
         val response = authorised(HttpMethod.Put, "/devices/$deviceId", accessToken) {
@@ -251,6 +307,8 @@ class MeuralClient(
 
         /** Meural answers commands to a canvas only once the canvas has acted on them, which can take a while. */
         const val CANVAS_TIMEOUT_MILLIS = 90_000L
+
+        const val UPLOAD_TIMEOUT_MILLIS = 120_000L
     }
 }
 

@@ -127,4 +127,28 @@ class CurationTest {
         assertEquals("Holidays", curation.collection(id).name)
         assertEquals(listOf(1L, 2L), curation.playableItems().map { it.id })
     }
+
+    @Test
+    fun `Photoprism photos play under ids of their own, which lead back to the photo`() = runTest {
+        val withHashes = CurationSources(
+            libraryItems = { library },
+            playlist = { emptyList() },
+            meuralItem = { error("unused") },
+            photoprismAlbum = { uid ->
+                listOf(CuratedItem("photoprism:${uid}p1", "Snap", type = "image", orientation = "landscape", source = "", photoHash = "feed0001", width = 4000, height = 3000))
+            },
+        )
+        val curation = Curation(CurationStore(dir), withHashes)
+        val mine = curation.create("Photos")
+        curation.addSource(mine.id, photos, wait = true)
+
+        val played = curation.playableItems().single()
+
+        assertTrue(played.id < 0, "never a Meural id")
+        assertEquals(played.id, Curation.photoId("photoprism:albumxx01p1"), "the same id every time")
+        assertTrue(played.id > -(1L shl 53), "exact in the browser")
+        assertEquals(PhotoToUpload("albumxx01p1", "feed0001", "Snap", 4000, 3000), curation.photo(played.id))
+        assertEquals(1, curation.collections().single().playableCount)
+        assertEquals(null, curation.photo(42))
+    }
 }

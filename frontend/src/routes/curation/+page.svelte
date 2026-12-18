@@ -24,8 +24,7 @@
 <p class="mt-1 max-w-prose text-sm text-gray-600">
 	Your own collections, made from Library collections, Meural playlists and artworks, and Photoprism
 	albums, moments and places. Leave out anything you don't want shown. Schedules play these
-	collections. Photoprism photos can be chosen now, but can't be shown until they can be put on
-	Meural.
+	collections. A Photoprism photo is uploaded to your Meural account the first time it's shown.
 </p>
 
 <form

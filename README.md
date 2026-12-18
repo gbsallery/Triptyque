@@ -105,7 +105,9 @@ or an artwork's details in the Library). Schedules play these collections.
 
 - Library collections are read live; other sources are read when added and every six hours after, and what
   they held is kept (`curation-items.json`), so schedules don't wait on a slow source or lose its items.
-- Photoprism photos can be chosen but not shown until they can be put on Meural.
+- A Photoprism photo is uploaded to the Meural account the first time a schedule shows it, at a size that
+  fills a canvas, and that Meural item is reused after (`photoprism-uploads.json`). See
+  `docs/spikes/TRI-21-photoprism-uploads.md` for why it's done then rather than upfront.
 - Collections live in `curation.json`. Schedules made before this named Library collections; on startup
   each is carried over to a collection of the same name.
 
