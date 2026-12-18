@@ -45,7 +45,11 @@ class MeuralCanvasCommandsTest {
                 String(request.body.toByteArray())
             respond(
                 if (request.url.encodedPath.endsWith("/99")) "{}" else """{"data":{}}""",
-                if (request.url.encodedPath.endsWith("/99")) io.ktor.http.HttpStatusCode.BadRequest else io.ktor.http.HttpStatusCode.OK,
+                when {
+                    request.url.encodedPath.endsWith("/99") -> io.ktor.http.HttpStatusCode.BadRequest
+                    request.url.encodedPath.endsWith("/504") -> io.ktor.http.HttpStatusCode.GatewayTimeout
+                    else -> io.ktor.http.HttpStatusCode.OK
+                },
                 io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json"),
             )
         },
@@ -72,5 +76,12 @@ class MeuralCanvasCommandsTest {
     @Test
     fun `a refused change is an error`() = runTest {
         assertFailsWith<MeuralException> { client.updateDevice("tok", 99, kotlinx.serialization.json.JsonObject(emptyMap())) }
+    }
+
+    @Test
+    fun `showing an item counts as done when Meural's gateway gives up waiting for the canvas`() = runTest {
+        client.showItem("tok", 7, 504)
+
+        assertFailsWith<MeuralException> { client.showItem("tok", 7, 99) }
     }
 }

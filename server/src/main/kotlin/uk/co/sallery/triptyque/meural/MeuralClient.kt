@@ -159,6 +159,8 @@ class MeuralClient(
         val response = authorised(HttpMethod.Post, "/devices/$deviceId/items/$itemId", accessToken) {
             timeout { requestTimeoutMillis = CANVAS_TIMEOUT_MILLIS }
         }
+        // Meural's gateway often gives up waiting for the canvas (502/504), but the canvas still shows the item.
+        if (response.status == HttpStatusCode.GatewayTimeout || response.status == HttpStatusCode.BadGateway) return
         if (!response.status.isSuccess()) {
             throw MeuralException("Meural couldn't show item $itemId on canvas $deviceId: ${response.status} ${response.detail()}")
         }
