@@ -10,20 +10,29 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 
 /**
- * Meural account details kept on this machine. Only the API token is stored, never the password:
- * if the token stops working the user signs in again.
+ * Meural session kept on this machine. Holds tokens, never the password: when the refresh token stops
+ * working the user signs in again. [trustId] identifies this installation to NETGEAR, so a trusted
+ * installation is less likely to be asked for a verification code.
  */
 @Serializable
-data class MeuralCredentials(val username: String, val token: String)
+data class MeuralCredentials(
+    val username: String,
+    val accessToken: String,
+    val refreshToken: String,
+    /** Epoch seconds. */
+    val expiresAt: Long,
+    val trustId: String,
+)
 
 /** Reads and writes [MeuralCredentials] as a JSON file readable only by the current user. */
 class CredentialStore(dataDir: Path) {
     private val dir = dataDir
     private val file = dataDir.resolve("meural-credentials.json")
-    private val json = Json { prettyPrint = true }
+    private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
 
+    /** The stored session, or null if there is none or it was written by an older, incompatible version. */
     fun load(): MeuralCredentials? =
-        if (file.exists()) json.decodeFromString<MeuralCredentials>(file.readText()) else null
+        if (file.exists()) runCatching { json.decodeFromString<MeuralCredentials>(file.readText()) }.getOrNull() else null
 
     fun save(credentials: MeuralCredentials) {
         Files.createDirectories(dir)

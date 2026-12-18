@@ -16,8 +16,10 @@ import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.NotConnectedException
 import uk.co.sallery.triptyque.meural.MeuralAuthException
+import uk.co.sallery.triptyque.meural.MeuralBlockedException
 import uk.co.sallery.triptyque.meural.MeuralException
 import uk.co.sallery.triptyque.models.ApiError
+import uk.co.sallery.triptyque.models.ChallengeAnswer
 import uk.co.sallery.triptyque.models.SignInRequest
 
 @Serializable
@@ -29,6 +31,9 @@ fun Application.configureRouting(devices: Devices) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<MeuralAuthException> { call, e -> call.respond(HttpStatusCode.Unauthorized, ApiError(e.message!!)) }
+        exception<MeuralBlockedException> { call, e ->
+            call.respond(HttpStatusCode.ServiceUnavailable, ApiError(e.message!!))
+        }
         exception<MeuralException> { call, e ->
             log.warn("Meural call failed", e)
             call.respond(HttpStatusCode.BadGateway, ApiError(e.message!!))
@@ -50,6 +55,14 @@ fun Application.configureRouting(devices: Devices) {
                         return@post
                     }
                     call.respond(devices.connect(request.username, request.password))
+                }
+                post("/challenge") {
+                    val request = call.receive<ChallengeAnswer>()
+                    if (request.code.isBlank()) {
+                        call.respond(HttpStatusCode.BadRequest, ApiError("Enter the verification code"))
+                        return@post
+                    }
+                    call.respond(devices.answer(request.challengeId, request.code))
                 }
                 delete {
                     devices.disconnect()

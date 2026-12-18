@@ -25,14 +25,16 @@ npm install
 npm run dev -- --open        # http://localhost:5173, proxies /api to :8080
 ```
 
-Open **Devices** and sign in with your Meural account to discover your canvases; the home page then
-shows what each one is currently displaying.
+Open **Devices** and sign in with your NETGEAR (Meural) account to discover your canvases. NETGEAR may
+email or text a verification code, which the page then asks for. The home page then shows what each canvas
+is currently displaying.
 
 Triptyque keeps local state in `~/.triptyque` (override with `TRIPTYQUE_DATA_DIR`). The Meural sign-in is
-stored there as `meural-credentials.json`, readable only by you. It holds your email and the API token,
-never your password. Use **Disconnect** on the Devices page to delete it.
+stored there as `meural-credentials.json`, readable only by you. It holds your email and the Meural access
+and refresh tokens, never your password. Access tokens are refreshed automatically. Use **Disconnect** on the Devices page to delete it.
 
-Set `API_URL` to point the dev proxy elsewhere, and `MEURAL_BASE_URL` to override the Meural API base URL.
+Set `API_URL` to point the dev proxy elsewhere. `MEURAL_BASE_URL`, `NETGEAR_COGNITO_URL` and
+`NETGEAR_ACCOUNTS_URL` override the Meural and NETGEAR endpoints.
 
 ## Checks
 | What | Command |

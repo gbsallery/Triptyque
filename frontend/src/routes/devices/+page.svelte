@@ -1,30 +1,61 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { api, DevicePreview, type Device } from '#lib';
+	import { api, DevicePreview, type ConnectResult } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	let username = $state('');
 	let password = $state('');
+	let code = $state('');
+	/** Set while NETGEAR is waiting for a verification code. */
+	let challenge = $state<{ id: string; prompt: string } | null>(null);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 
 	const showForm = $derived(!data.account.connected || data.problem !== null);
 
-	async function connect(event: SubmitEvent) {
-		event.preventDefault();
+	async function step(request: () => Promise<ConnectResult>) {
 		busy = true;
 		error = null;
 		try {
-			await api<Device[]>('meural/account', { method: 'POST', body: { username, password } });
+			const result = await request();
 			password = '';
-			await invalidateAll();
+			code = '';
+			if (result.status === 'challenge') {
+				challenge = { id: result.challengeId, prompt: result.prompt };
+			} else {
+				challenge = null;
+				await invalidateAll();
+			}
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			busy = false;
 		}
+	}
+
+	function connect(event: SubmitEvent) {
+		event.preventDefault();
+		return step(() =>
+			api<ConnectResult>('meural/account', { method: 'POST', body: { username, password } })
+		);
+	}
+
+	function verify(event: SubmitEvent) {
+		event.preventDefault();
+		const challengeId = challenge!.id;
+		return step(() =>
+			api<ConnectResult>('meural/account/challenge', {
+				method: 'POST',
+				body: { challengeId, code }
+			})
+		);
+	}
+
+	function startAgain() {
+		challenge = null;
+		error = null;
 	}
 
 	async function disconnect() {
@@ -61,11 +92,40 @@
 	<p class="mt-4 text-red-700">{data.problem}</p>
 {/if}
 
-{#if showForm}
+{#if showForm && challenge}
+	<form class="mt-6 max-w-sm space-y-4" onsubmit={verify}>
+		<p class="text-gray-600">{challenge.prompt}</p>
+		<label class="block">
+			<span class="text-sm font-medium">Verification code</span>
+			<input
+				class="mt-1 block w-full rounded border border-gray-300 px-3 py-2 tracking-widest"
+				inputmode="numeric"
+				autocomplete="one-time-code"
+				required
+				bind:value={code}
+			/>
+		</label>
+		{#if error}
+			<p class="text-sm text-red-700" role="alert">{error}</p>
+		{/if}
+		<div class="flex items-center gap-4">
+			<button
+				type="submit"
+				class="rounded bg-gray-900 px-4 py-2 text-white disabled:opacity-50"
+				disabled={busy}
+			>
+				{busy ? 'Checking…' : 'Verify'}
+			</button>
+			<button type="button" class="text-sm text-gray-600 underline" onclick={startAgain}>
+				Start again
+			</button>
+		</div>
+	</form>
+{:else if showForm}
 	<form class="mt-6 max-w-sm space-y-4" onsubmit={connect}>
 		<p class="text-gray-600">
-			Sign in with your Meural account to find your canvases. Triptyque keeps the resulting access
-			token on this computer; your password is not stored.
+			Sign in with your NETGEAR (Meural) account to find your canvases. Triptyque keeps the
+			resulting access tokens on this computer; your password is not stored.
 		</p>
 		<label class="block">
 			<span class="text-sm font-medium">Email</span>

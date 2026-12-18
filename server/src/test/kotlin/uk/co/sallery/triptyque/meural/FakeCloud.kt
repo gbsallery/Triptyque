@@ -1,0 +1,140 @@
+package uk.co.sallery.triptyque.meural
+
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpResponseData
+import io.ktor.content.TextContent
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * Stand-in for NETGEAR Cognito, NETGEAR Accounts and the Meural API, with one account.
+ * [flow] picks how Cognito behaves on sign-in.
+ */
+class FakeCloud(
+    var flow: Flow = Flow.PASSWORD_CHALLENGE,
+    val devicePages: List<String> = listOf(page(isLast = true, device(1, "Left"), device(2, "Right"))),
+) {
+    enum class Flow { PASSWORD_CHALLENGE, EMAIL_CODE, MIGRATION, WAF }
+
+    val email = "me@example.com"
+    val password = "secret"
+    val code = "123456"
+
+    /** Access tokens Meural currently accepts. */
+    val validAccessTokens = mutableSetOf<String>()
+    var issued = 0
+    val log = mutableListOf<String>()
+
+    val config = MeuralConfig(
+        baseUrl = "https://meural.test/v1",
+        cognitoUrl = "https://cognito.test/",
+        accountsUrl = "https://accounts.test",
+    )
+    val clock: Clock = Clock.fixed(Instant.ofEpochSecond(1_000_000), ZoneOffset.UTC)
+
+    private val json = headersOf(HttpHeaders.ContentType, "application/json")
+
+    val engine = MockEngine { request ->
+        val target = request.headers["X-Amz-Target"]?.substringAfter('.')
+        val path = request.url.encodedPath
+        log += "${request.url.host} ${target ?: path}"
+        when (request.url.host) {
+            "cognito.test" -> cognito(target!!, Json.parseToJsonElement((request.body as TextContent).text).jsonObject)
+            "accounts.test" -> accounts(path, request.headers[HttpHeaders.Authorization], request.url.parameters["code"])
+            "meural.test" -> meural(path, request.headers[HttpHeaders.Authorization], request.url.parameters["page"])
+            else -> respond("", HttpStatusCode.NotFound)
+        }
+    }
+
+    private fun MockRequestHandleScope.ok(body: String) = respond(body, HttpStatusCode.OK, json)
+    private fun MockRequestHandleScope.fail(status: HttpStatusCode, body: String) = respond(body, status, json)
+
+    private fun MockRequestHandleScope.cognito(
+        target: String,
+        body: kotlinx.serialization.json.JsonObject,
+    ): HttpResponseData {
+        fun str(vararg path: String) = path.fold<String, kotlinx.serialization.json.JsonElement?>(body) { e, k -> e?.jsonObject?.get(k) }
+            ?.jsonPrimitive?.content
+        val authenticated = """{"AuthenticationResult":{"AccessToken":"cognito-token"}}"""
+        if (flow == Flow.WAF) return respond("<html>Request blocked</html>", HttpStatusCode.Forbidden)
+        if (str("ChallengeResponses", "USERNAME") != null || str("AuthParameters", "USERNAME") != null) {
+            val user = str("ChallengeResponses", "USERNAME") ?: str("AuthParameters", "USERNAME")
+            if (user != email) return fail(HttpStatusCode.BadRequest, """{"__type":"NotAuthorizedException"}""")
+        }
+        return when (target) {
+            "InitiateAuth" -> when (str("AuthFlow")) {
+                "CUSTOM_AUTH" ->
+                    if (flow == Flow.MIGRATION) {
+                        fail(HttpStatusCode.BadRequest, """{"__type":"UserLambdaValidationException","message":"USER_NOT_FOUND"}""")
+                    } else {
+                        ok("""{"ChallengeName":"CUSTOM_CHALLENGE","Session":"s1","ChallengeParameters":{}}""")
+                    }
+                "USER_PASSWORD_AUTH" ->
+                    if (str("AuthParameters", "PASSWORD") == password) ok(authenticated)
+                    else fail(HttpStatusCode.BadRequest, """{"__type":"NotAuthorizedException"}""")
+                else -> fail(HttpStatusCode.BadRequest, "{}")
+            }
+            "RespondToAuthChallenge" -> when (str("Session")) {
+                "s1" ->
+                    if (str("ChallengeResponses", "ANSWER") != password) {
+                        fail(HttpStatusCode.BadRequest, """{"__type":"NotAuthorizedException"}""")
+                    } else if (flow == Flow.EMAIL_CODE) {
+                        ok("""{"ChallengeName":"EMAIL_OTP","Session":"s2","ChallengeParameters":{"CODE_DELIVERY_DESTINATION":"m***@e***.com"}}""")
+                    } else {
+                        ok(authenticated)
+                    }
+                "s2" ->
+                    if (str("ChallengeResponses", "EMAIL_OTP_CODE") == code) ok(authenticated)
+                    else fail(HttpStatusCode.BadRequest, """{"__type":"CodeMismatchException"}""")
+                else -> fail(HttpStatusCode.BadRequest, "{}")
+            }
+            else -> fail(HttpStatusCode.BadRequest, "{}")
+        }
+    }
+
+    private fun MockRequestHandleScope.accounts(path: String, authorization: String?, code: String?) = when (path) {
+        "/api/oauth/authorize" ->
+            if (authorization == "Bearer cognito-token") ok("""{"data":{"code":"auth-code"}}""")
+            else fail(HttpStatusCode.Unauthorized, "{}")
+        "/api/oauth/token" -> if (code == "auth-code") ok(issueTokens()) else fail(HttpStatusCode.BadRequest, "{}")
+        "/api/getAccessToken" ->
+            if (authorization == "Bearer refresh-$issued") ok(issueTokens())
+            else fail(HttpStatusCode.Unauthorized, """{"message":"invalid refresh token"}""")
+        else -> fail(HttpStatusCode.NotFound, "{}")
+    }
+
+    private fun issueTokens(): String {
+        issued++
+        validAccessTokens.clear()
+        validAccessTokens += "access-$issued"
+        return """{"data":{"access_token":"access-$issued","refresh_token":"refresh-$issued","expires_in":3600}}"""
+    }
+
+    private fun MockRequestHandleScope.meural(path: String, authorization: String?, page: String?) = when {
+        path != "/v1/user/devices" -> fail(HttpStatusCode.NotFound, "{}")
+        authorization?.removePrefix("Token ") !in validAccessTokens ->
+            fail(HttpStatusCode.Unauthorized, """{"detail":"Invalid token."}""")
+        else -> ok(devicePages[page!!.toInt() - 1])
+    }
+
+    fun netgear() = NetgearAuth(config, engine, clock)
+    fun meural() = MeuralClient(config, engine)
+
+    companion object {
+        fun device(id: Long, alias: String) =
+            """{"id":$id,"alias":"$alias","status":"online","orientation":"vertical","localIp":"10.0.0.$id",""" +
+                """"currentImage":"https://img.test/$id.jpeg","productKey":"MEU$id","galleryIds":[1,2]}"""
+
+        fun page(isLast: Boolean, vararg devices: String) =
+            """{"count":${devices.size},"message":"","data":[${devices.joinToString(",")}],"isLast":$isLast,"isPaginated":true}"""
+    }
+}

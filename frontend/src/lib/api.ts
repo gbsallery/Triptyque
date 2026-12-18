@@ -12,6 +12,11 @@ export type Device = {
 	currentImage: string | null;
 };
 
+/** Result of a sign-in step: connected, or NETGEAR wants a verification code. */
+export type ConnectResult =
+	| { status: 'connected'; devices: Device[] }
+	| { status: 'challenge'; challengeId: string; prompt: string };
+
 /** An error response from the Kotlin server, carrying its HTTP status and message. */
 export class ApiError extends Error {
 	constructor(

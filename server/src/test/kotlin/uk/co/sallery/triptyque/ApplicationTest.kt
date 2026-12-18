@@ -4,35 +4,47 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
-import uk.co.sallery.triptyque.dao.MeuralCredentials
 import uk.co.sallery.triptyque.logic.Devices
-import uk.co.sallery.triptyque.meural.FakeMeural
+import uk.co.sallery.triptyque.meural.FakeCloud
+import uk.co.sallery.triptyque.meural.FakeCloud.Flow
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class ApplicationTest {
     private val store = CredentialStore(createTempDirectory("triptyque-app-test"))
-    private val fake = FakeMeural()
+    private val cloud = FakeCloud()
 
-    private fun ApplicationTestBuilder.app() =
-        application { triptyque(allowedHosts = emptyList(), devices = Devices(fake.client(), store)) }
+    private fun ApplicationTestBuilder.app() = application {
+        triptyque(allowedHosts = emptyList(), devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock))
+    }
+
+    private suspend fun ApplicationTestBuilder.postJson(path: String, body: String) =
+        client.post(path) {
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
 
     private suspend fun ApplicationTestBuilder.signIn(password: String) =
-        client.post("/api/meural/account") {
-            contentType(ContentType.Application.Json)
-            setBody("""{"username":"me@example.com","password":"$password"}""")
-        }
+        postJson("/api/meural/account", """{"username":"me@example.com","password":"$password"}""")
+
+    private suspend fun HttpResponse.field(name: String) =
+        Json.parseToJsonElement(bodyAsText()).jsonObject[name]?.jsonPrimitive?.content
 
     @Test
     fun `status endpoint reports ok`() = testApplication {
@@ -50,31 +62,76 @@ class ApplicationTest {
     }
 
     @Test
-    fun `signing in stores the token, not the password, and lists devices`() = testApplication {
+    fun `signing in stores tokens, not the password, and lists devices`() = testApplication {
         app()
 
         val response = signIn("secret")
 
         assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("connected", response.field("status"))
         assertContains(response.bodyAsText(), "\"name\":\"Left\"")
-        assertEquals(MeuralCredentials("me@example.com", "tok123"), store.load())
-        assertContains(client.get("/api/meural/account").bodyAsText(), "\"username\":\"me@example.com\"")
+        val stored = assertNotNull(store.load())
+        assertEquals("access-1", stored.accessToken)
+        assertFalse(stored.toString().contains("secret"))
         assertContains(client.get("/api/devices").bodyAsText(), "\"currentImage\":\"https://img.test/2.jpeg\"")
+    }
+
+    @Test
+    fun `a verification code completes the sign-in`() = testApplication {
+        cloud.flow = Flow.EMAIL_CODE
+        app()
+
+        val first = signIn("secret")
+        assertEquals("challenge", first.field("status"))
+        assertContains(first.field("prompt")!!, "m***@e***.com")
+        assertNull(store.load())
+
+        val id = first.field("challengeId")
+        val wrong = postJson("/api/meural/account/challenge", """{"challengeId":"$id","code":"000000"}""")
+        assertEquals(HttpStatusCode.Unauthorized, wrong.status)
+
+        val retry = signIn("secret").field("challengeId")
+        val done = postJson("/api/meural/account/challenge", """{"challengeId":"$retry","code":"123456"}""")
+        assertEquals("connected", done.field("status"))
+        assertNotNull(store.load())
     }
 
     @Test
     fun `a wrong password is unauthorised and stores nothing`() = testApplication {
         app()
-        val response = signIn("wrong")
-        assertEquals(HttpStatusCode.Unauthorized, response.status)
+        assertEquals(HttpStatusCode.Unauthorized, signIn("wrong").status)
         assertNull(store.load())
     }
 
     @Test
-    fun `a stale stored token is reported as unauthorised`() = testApplication {
+    fun `an expired access token is refreshed transparently`() = testApplication {
         app()
-        store.save(MeuralCredentials("me@example.com", "stale"))
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/devices").status)
+        signIn("secret")
+        cloud.validAccessTokens.clear() // Meural now rejects access-1
+
+        assertEquals(HttpStatusCode.OK, client.get("/api/devices").status)
+        assertEquals("access-2", store.load()!!.accessToken)
+    }
+
+    @Test
+    fun `a dead refresh token asks the user to sign in again`() = testApplication {
+        app()
+        signIn("secret")
+        cloud.validAccessTokens.clear()
+        cloud.issued = 99 // refresh-1 is no longer valid
+
+        val response = client.get("/api/devices")
+        assertEquals(HttpStatusCode.Unauthorized, response.status)
+        assertContains(response.bodyAsText(), "sign in again")
+    }
+
+    @Test
+    fun `a NETGEAR block is reported as unavailable`() = testApplication {
+        cloud.flow = Flow.WAF
+        app()
+        val response = signIn("secret")
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+        assertContains(response.bodyAsText(), "blocked")
     }
 
     @Test
@@ -83,6 +140,5 @@ class ApplicationTest {
         signIn("secret")
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/meural/account").status)
         assertNull(store.load())
-        assertFalse(client.get("/api/meural/account").bodyAsText().contains("me@example.com"))
     }
 }

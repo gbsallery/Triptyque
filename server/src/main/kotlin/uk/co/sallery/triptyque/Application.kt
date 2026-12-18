@@ -5,6 +5,7 @@ import uk.co.sallery.triptyque.dao.CredentialStore
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.meural.MeuralClient
 import uk.co.sallery.triptyque.meural.MeuralConfig
+import uk.co.sallery.triptyque.meural.NetgearAuth
 import uk.co.sallery.triptyque.plugins.configureHttp
 import uk.co.sallery.triptyque.plugins.configureRouting
 import uk.co.sallery.triptyque.plugins.configureSerialization
@@ -15,12 +16,16 @@ fun main(args: Array<String>): Unit = io.ktor.server.netty.EngineMain.main(args)
 @Suppress("unused") // Referenced in application.conf
 fun Application.module() {
     val config = environment.config
-    val meural = MeuralClient(MeuralConfig(baseUrl = config.property("meural.baseUrl").getString()))
+    val meuralConfig = MeuralConfig(
+        baseUrl = config.property("meural.baseUrl").getString(),
+        cognitoUrl = config.property("meural.cognitoUrl").getString(),
+        accountsUrl = config.property("meural.accountsUrl").getString(),
+    )
     val store = CredentialStore(Path(config.property("triptyque.dataDir").getString()))
 
     triptyque(
         allowedHosts = config.property("triptyque.allowedHosts").getList(),
-        devices = Devices(meural, store),
+        devices = Devices(MeuralClient(meuralConfig), NetgearAuth(meuralConfig), store),
     )
 }
 
