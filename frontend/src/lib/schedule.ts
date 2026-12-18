@@ -1,4 +1,10 @@
-import type { RefreshMode, Schedule, ScheduleUpdate } from './api';
+import type { CollectionPlay, PickOrder, RefreshMode, Schedule, ScheduleUpdate } from './api';
+
+export const ORDERS: { value: PickOrder; label: string }[] = [
+	{ value: 'in-order', label: 'In order' },
+	{ value: 'random', label: 'At random' },
+	{ value: 'triptychs', label: 'Triptychs only' }
+];
 
 export const MODES: { value: RefreshMode; label: string }[] = [
 	{ value: 'all', label: 'Change every canvas' },
@@ -6,15 +12,21 @@ export const MODES: { value: RefreshMode; label: string }[] = [
 	{ value: 'oldest', label: 'Change the canvas that changed longest ago' }
 ];
 
-/** The editable part of a schedule. */
-export function draftOf(schedule: Schedule): ScheduleUpdate {
+/** How a schedule (or draft) plays a collection: its own choice, else the schedule's defaults. */
+export function playOf(schedule: ScheduleUpdate, collection: string): CollectionPlay {
+	return schedule.plays?.[collection] ?? { order: schedule.order, mode: schedule.mode };
+}
+
+/** The editable part of a schedule, with a play setting for every collection, in the collections' order. */
+export function draftOf(schedule: ScheduleUpdate): ScheduleUpdate {
 	const { collections, order, mode, intervalMinutes, enabled } = schedule;
-	return { collections: [...collections], order, mode, intervalMinutes, enabled };
+	const plays = Object.fromEntries(collections.map((c) => [c, { ...playOf(schedule, c) }]));
+	return { collections: [...collections], order, mode, intervalMinutes, enabled, plays };
 }
 
 /** Whether a draft differs from the saved schedule. */
 export function isChanged(draft: ScheduleUpdate, saved: Schedule): boolean {
-	return JSON.stringify(draft) !== JSON.stringify(draftOf(saved));
+	return JSON.stringify(draftOf(draft)) !== JSON.stringify(draftOf(saved));
 }
 
 /** Collections that could still be added: those not already in the schedule, by name. */

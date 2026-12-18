@@ -33,7 +33,15 @@ data class TriptyqueCollection(
     val sources: List<CurationSource> = emptyList(),
     /** Keys ([CuratedItem.key]) of items not to show. */
     val excluded: List<String> = emptyList(),
+    /** Sets of up to [TRIPTYCH_SIZE] item keys shown together, one per canvas, in the order the canvases hang. */
+    val triptychs: List<List<String>> = emptyList(),
 )
+
+const val TRIPTYCH_SIZE = 3
+
+/** A click on an item while defining triptychs. */
+@Serializable
+data class TriptychClick(val key: String)
 
 /** One item a Triptyque Collection holds. */
 @Serializable

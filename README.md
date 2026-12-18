@@ -110,6 +110,14 @@ or an artwork's details in the Library). Schedules play these collections.
   `docs/spikes/TRI-21-photoprism-uploads.md` for why it's done then rather than upfront.
 - Collections live in `curation.json`. Schedules made before this named Library collections; on startup
   each is carried over to a collection of the same name.
+- The **Curate** checkbox on a playlist, Photoprism album, Library collection or canvas SD card gives it a
+  collection of its own (unticking removes it, unless a schedule plays it).
+- A canvas's **SD card** is a source too: its videos play only on that canvas, each to its end (see
+  `docs/spikes/TRI-26-sd-card-writes.md`).
+- **Triptychs**: on a collection's page, **Define triptychs** and click up to three items in turn; they're
+  kept together and shown at once across the room, left to right in the order the canvases hang, then
+  replaced together. A schedule can play a collection's triptychs only ("Triptychs only"), and each
+  collection in a schedule has its own way of picking items and of changing canvases.
 
 ## Schedules
 

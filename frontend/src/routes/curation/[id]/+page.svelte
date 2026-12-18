@@ -6,7 +6,9 @@
 		api,
 		collectionSummaries,
 		filterItems,
+		groupTriptychs,
 		sourceKind,
+		type CuratedItem,
 		type CurationSource,
 		type ItemFilter,
 		type TriptyqueCollection
@@ -20,6 +22,23 @@
 	let excluded = $derived(collection.excluded);
 	let filter = $state<ItemFilter>('all');
 	const shown = $derived(filterItems(items, excluded, filter));
+	let triptychs = $derived(collection.triptychs ?? []);
+	const groups = $derived(groupTriptychs(shown, triptychs));
+	/** While on, clicking an item adds it to a triptych (or takes it out of one) instead of leaving it out. */
+	let defining = $state(false);
+
+	async function clickTriptych(key: string) {
+		error = null;
+		try {
+			const updated = await api<TriptyqueCollection>(`curation/${collection.id}/triptychs`, {
+				method: 'POST',
+				body: { key }
+			});
+			triptychs = updated.triptychs ?? [];
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		}
+	}
 	const playable = $derived(
 		items.filter((i) => i.meuralId != null && !excluded.includes(i.key)).length
 	);
@@ -209,52 +228,79 @@
 			{/each}
 		</div>
 	</div>
-	<p class="mt-1 text-sm text-gray-500">Click an item to leave it out, or to put it back.</p>
+	<div class="mt-2 flex flex-wrap items-center gap-3">
+		<button
+			class={`rounded px-3 py-1 text-sm ${defining ? 'bg-amber-600 text-white' : 'border border-gray-300 hover:bg-gray-50'}`}
+			aria-pressed={defining}
+			onclick={() => (defining = !defining)}
+		>
+			{defining ? 'Done defining triptychs' : 'Define triptychs'}
+		</button>
+		<p class="text-sm text-gray-500">
+			{#if defining}
+				Click items in turn to make a triptych of up to three, shown together left to right; click
+				one in a triptych to take it out.
+			{:else}
+				Click an item to leave it out, or to put it back.
+			{/if}
+		</p>
+	</div>
 	<ul class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
-		{#each shown as item (item.key)}
-			{@const out = excluded.includes(item.key)}
-			<li>
-				<button
-					class="block w-full text-left"
-					aria-pressed={!out}
-					aria-label={`${out ? 'Put back' : 'Leave out'} ${item.title ?? 'Untitled'}`}
-					onclick={() => toggle(item.key)}
+		{#each groups as group (group.items[0].key)}
+			{#if group.triptych === null}
+				<li>{@render tile(group.items[0])}</li>
+			{:else}
+				<li
+					class="col-span-2 grid grid-cols-3 gap-2 rounded-lg bg-amber-100 p-2 sm:col-span-3"
+					aria-label={`Triptych ${group.triptych + 1}`}
 				>
-					<div class="relative">
-						<div class="aspect-square w-full overflow-hidden rounded bg-gray-100">
-							{#if item.thumb}
-								<CropPreview src={`/api/${item.thumb}`} class={out ? 'opacity-30 grayscale' : ''} />
-							{:else if item.sdCanvas != null}
-								<div
-									class="flex h-full w-full items-center justify-center bg-gray-800 text-4xl text-white"
-									class:opacity-30={out}
-									aria-hidden="true"
-								>
-									▶
-								</div>
-							{/if}
-						</div>
-						{#if out}
-							<span
-								class="absolute top-1 left-1 rounded bg-gray-900/80 px-1.5 py-0.5 text-xs text-white"
-							>
-								Left out
-							</span>
-						{:else if item.meuralId == null && !item.photoHash && item.sdCanvas == null}
-							<span
-								class="absolute top-1 left-1 rounded bg-white/90 px-1.5 py-0.5 text-xs text-gray-700"
-							>
-								Not on Meural
-							</span>
-						{/if}
-					</div>
-					<p class="mt-1 truncate text-sm">{item.title ?? 'Untitled'}</p>
-					<p class="truncate text-xs text-gray-500">{item.source}</p>
-				</button>
-			</li>
+					{#each group.items as item (item.key)}
+						<div>{@render tile(item)}</div>
+					{/each}
+				</li>
+			{/if}
 		{/each}
 	</ul>
 	{#if shown.length === 0}
 		<p class="mt-2 text-sm text-gray-500">Nothing here.</p>
 	{/if}
 </section>
+
+{#snippet tile(item: CuratedItem)}
+	{@const out = excluded.includes(item.key)}
+	<button
+		class="block w-full text-left"
+		aria-pressed={defining ? triptychs.some((t) => t.includes(item.key)) : !out}
+		aria-label={defining
+			? `${triptychs.some((t) => t.includes(item.key)) ? 'Take out of its triptych' : 'Add to a triptych'}: ${item.title ?? 'Untitled'}`
+			: `${out ? 'Put back' : 'Leave out'} ${item.title ?? 'Untitled'}`}
+		onclick={() => (defining ? clickTriptych(item.key) : toggle(item.key))}
+	>
+		<div class="relative">
+			<div class="aspect-square w-full overflow-hidden rounded bg-gray-100">
+				{#if item.thumb}
+					<CropPreview src={`/api/${item.thumb}`} class={out ? 'opacity-30 grayscale' : ''} />
+				{:else if item.sdCanvas != null}
+					<div
+						class="flex h-full w-full items-center justify-center bg-gray-800 text-4xl text-white"
+						class:opacity-30={out}
+						aria-hidden="true"
+					>
+						▶
+					</div>
+				{/if}
+			</div>
+			{#if out}
+				<span class="absolute top-1 left-1 rounded bg-gray-900/80 px-1.5 py-0.5 text-xs text-white">
+					Left out
+				</span>
+			{:else if item.meuralId == null && !item.photoHash && item.sdCanvas == null}
+				<span class="absolute top-1 left-1 rounded bg-white/90 px-1.5 py-0.5 text-xs text-gray-700">
+					Not on Meural
+				</span>
+			{/if}
+		</div>
+		<p class="mt-1 truncate text-sm">{item.title ?? 'Untitled'}</p>
+		<p class="truncate text-xs text-gray-500">{item.source}</p>
+	</button>
+{/snippet}

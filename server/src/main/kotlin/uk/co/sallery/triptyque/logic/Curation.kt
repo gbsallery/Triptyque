@@ -18,6 +18,7 @@ import uk.co.sallery.triptyque.models.CuratedItem
 import uk.co.sallery.triptyque.models.CurationSource
 import uk.co.sallery.triptyque.models.LibraryItem
 import uk.co.sallery.triptyque.models.SourceKind
+import uk.co.sallery.triptyque.models.TRIPTYCH_SIZE
 import uk.co.sallery.triptyque.models.TriptyqueCollection
 import java.time.Clock
 import java.time.Duration
@@ -142,6 +143,20 @@ class Curation(
         c.copy(sources = c.sources.filterNot { it.kind == kind && it.ref == ref })
     }
 
+    /**
+     * A click while defining triptychs: an item in a triptych comes out of it (and an emptied triptych goes);
+     * any other joins the latest triptych, or starts a new one once that holds [TRIPTYCH_SIZE].
+     */
+    suspend fun clickTriptych(id: String, key: String): TriptyqueCollection = change(id) { _, c ->
+        val within = c.triptychs.indexOfFirst { key in it }
+        val triptychs = when {
+            within >= 0 -> c.triptychs.map { t -> t - key }.filter { it.isNotEmpty() }
+            c.triptychs.lastOrNull()?.let { it.size < TRIPTYCH_SIZE } == true -> c.triptychs.dropLast(1) + listOf(c.triptychs.last() + key)
+            else -> c.triptychs + listOf(listOf(key))
+        }
+        c.copy(triptychs = triptychs)
+    }
+
     suspend fun exclude(id: String, key: String, excluded: Boolean): TriptyqueCollection = change(id) { _, c ->
         c.copy(excluded = if (excluded) (c.excluded + key).distinct() else c.excluded - key)
     }
@@ -153,12 +168,24 @@ class Curation(
     fun playableItems(): List<LibraryItem> {
         val byId = linkedMapOf<Long, LibraryItem>()
         for (collection in file.collections) {
-            for (item in itemsOf(collection)) {
+            val items = itemsOf(collection)
+            val idOf = items.filter { it.key !in collection.excluded }.mapNotNull { item -> playableId(item)?.let { item.key to it } }.toMap()
+            // A triptych plays as one only if at least two of its items can be; SD-card videos keep to their own canvas.
+            val triptychOf = collection.triptychs
+                .map { t -> t.mapNotNull { idOf[it] } }
+                .filter { t -> t.size >= 2 && items.none { it.sdCanvas != null && idOf[it.key] in t } }
+                .flatMap { t -> t.map { it to t } }
+                .toMap()
+            for (item in items) {
                 val meuralId = playableId(item) ?: continue
                 if (item.key in collection.excluded) continue
                 val known = byId[meuralId]
-                byId[meuralId] = known?.copy(collections = (known.collections + collection.id).distinct())
-                    ?: LibraryItem(meuralId, item.title, item.artist, null, item.type, item.orientation, listOf(collection.id), onlyOn = item.sdCanvas)
+                val triptych = triptychOf[meuralId]?.let { mapOf(collection.id to it) }.orEmpty()
+                byId[meuralId] = known?.copy(collections = (known.collections + collection.id).distinct(), triptychs = known.triptychs + triptych)
+                    ?: LibraryItem(
+                        meuralId, item.title, item.artist, null, item.type, item.orientation, listOf(collection.id),
+                        onlyOn = item.sdCanvas, triptychs = triptych,
+                    )
             }
         }
         return byId.values.toList()

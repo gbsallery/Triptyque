@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CuratedItem } from './api';
-import { curatedOnly, filterItems, sameSource, sourceKind } from './curation';
+import { curatedOnly, filterItems, groupTriptychs, sameSource, sourceKind } from './curation';
 
 const item = (key: string): CuratedItem => ({
 	key,
@@ -50,5 +50,35 @@ describe('curatedOnly', () => {
 		expect(curatedOnly([mixed], album)).toBeUndefined();
 		expect(curatedOnly([mixed, own], album)).toBe(own);
 		expect(curatedOnly([own], other)).toBeUndefined();
+	});
+});
+
+describe('groupTriptychs', () => {
+	const item = (key: string) =>
+		({
+			key,
+			title: key,
+			artist: null,
+			type: 'image',
+			orientation: null,
+			thumb: null,
+			meuralId: 1,
+			source: ''
+		}) as const;
+	const items = ['a', 'b', 'c', 'd', 'e'].map(item);
+
+	it('pulls each triptych together where its first item is, in its own order', () => {
+		const groups = groupTriptychs(items, [['d', 'b']]);
+		expect(groups.map((g) => [g.triptych, g.items.map((i) => i.key)])).toEqual([
+			[null, ['a']],
+			[0, ['d', 'b']],
+			[null, ['c']],
+			[null, ['e']]
+		]);
+	});
+
+	it('leaves out triptych items not in the list (filtered away)', () => {
+		const groups = groupTriptychs(items.slice(0, 2), [['b', 'z']]);
+		expect(groups.map((g) => g.items.map((i) => i.key))).toEqual([['a'], ['b']]);
 	});
 });

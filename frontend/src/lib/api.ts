@@ -178,6 +178,8 @@ export type TriptyqueCollection = {
 	sources: CurationSource[];
 	/** Keys of items left out. */
 	excluded: string[];
+	/** Sets of up to three item keys shown together, one per canvas, in the order the canvases hang. */
+	triptychs?: string[][];
 };
 
 export type CuratedItem = {
@@ -212,7 +214,7 @@ export type MeuralStorage = { usedMb: number; totalMb: number };
 
 export type CollectionItems = { collection: TriptyqueCollection; items: CuratedItem[] };
 
-export type PickOrder = 'in-order' | 'random';
+export type PickOrder = 'in-order' | 'random' | 'triptychs';
 export type RefreshMode = 'all' | 'one-at-random' | 'oldest';
 
 /** What a room's canvases show: its collections, played one after another. */
@@ -223,7 +225,12 @@ export type Schedule = {
 	mode: RefreshMode;
 	intervalMinutes: number;
 	enabled: boolean;
+	/** How each collection (by id) is played, where it differs from `order` and `mode`. */
+	plays?: Record<string, CollectionPlay>;
 };
+
+/** How a schedule plays one of its collections. */
+export type CollectionPlay = { order: PickOrder; mode: RefreshMode };
 
 export type ScheduleUpdate = Omit<Schedule, 'roomId'>;
 

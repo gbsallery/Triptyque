@@ -261,6 +261,9 @@ fun Application.configureRouting(
                         val source = call.receive<CurationSource>()
                         call.respond(curation.removeSource(call.parameters["id"]!!, source.kind, source.ref))
                     }
+                    post("/triptychs") {
+                        call.respond(curation.clickTriptych(call.parameters["id"]!!, call.receive<uk.co.sallery.triptyque.models.TriptychClick>().key))
+                    }
                     post("/exclusions") {
                         val exclusion = call.receive<Exclusion>()
                         call.respond(curation.exclude(call.parameters["id"]!!, exclusion.key, exclusion.excluded))

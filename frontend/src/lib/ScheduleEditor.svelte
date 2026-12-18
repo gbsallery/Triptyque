@@ -3,7 +3,7 @@
 	import type { Room } from './rooms';
 	import MeuralFrame from './MeuralFrame.svelte';
 	import { move, roomTabs } from './rooms';
-	import { MODES, draftOf, isChanged, until } from './schedule';
+	import { MODES, ORDERS, draftOf, isChanged, until } from './schedule';
 
 	let {
 		room,
@@ -55,7 +55,10 @@
 	/** Choosing a collection in the picker adds it straight away, and the picker goes back to its prompt. */
 	function add(e: Event & { currentTarget: HTMLSelectElement }) {
 		const name = e.currentTarget.value;
-		if (name && !draft.collections.includes(name)) draft.collections.push(name); // name: the collection's id
+		if (name && !draft.collections.includes(name)) {
+			draft.collections.push(name); // name: the collection's id
+			draft.plays = { ...draft.plays, [name]: { order: draft.order, mode: draft.mode } };
+		}
 		e.currentTarget.value = '';
 	}
 
@@ -178,7 +181,7 @@
 		<ol class="mt-2 divide-y divide-gray-100 rounded border border-gray-200">
 			{#each draft.collections as id, i (id)}
 				{@const name = nameOf(id)}
-				<li class="flex items-center gap-3 px-3 py-2 text-sm">
+				<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
 					<span class="w-5 text-gray-400">{i + 1}</span>
 					<span class="min-w-0 flex-1 truncate">
 						{name}
@@ -186,6 +189,28 @@
 							{sizes.has(id) ? `${sizes.get(id)} items to play` : ''}
 						</span>
 					</span>
+					{#if draft.plays?.[id]}
+						<label class="sr-only" for={`order-${room.id}-${id}`}>Pick items from {name}</label>
+						<select
+							id={`order-${room.id}-${id}`}
+							class="rounded border border-gray-300 px-1.5 py-0.5 text-xs"
+							bind:value={draft.plays[id].order}
+						>
+							{#each ORDERS as order (order.value)}
+								<option value={order.value}>{order.label}</option>
+							{/each}
+						</select>
+						<label class="sr-only" for={`mode-${room.id}-${id}`}>Then, for {name}</label>
+						<select
+							id={`mode-${room.id}-${id}`}
+							class="rounded border border-gray-300 px-1.5 py-0.5 text-xs"
+							bind:value={draft.plays[id].mode}
+						>
+							{#each MODES as mode (mode.value)}
+								<option value={mode.value}>{mode.label}</option>
+							{/each}
+						</select>
+					{/if}
 					<button
 						type="button"
 						class="px-1 text-gray-600 disabled:opacity-30"
@@ -208,7 +233,10 @@
 						type="button"
 						class="px-1 text-red-700"
 						aria-label={`Remove ${name}`}
-						onclick={() => draft.collections.splice(i, 1)}
+						onclick={() => {
+							draft.collections.splice(i, 1);
+							if (draft.plays) delete draft.plays[id];
+						}}
 					>
 						✕
 					</button>
@@ -230,16 +258,13 @@
 		</select>
 	</div>
 
+	{#if draft.collections.length > 0}
+		<p class="mt-1 text-xs text-gray-500">
+			Beside each collection: how its items are picked, then which canvases change each time.
+		</p>
+	{/if}
+
 	<div class="mt-5 grid gap-4 text-sm sm:grid-cols-3">
-		<fieldset>
-			<legend class="font-medium text-gray-700">Pick items</legend>
-			<label class="mt-1 flex items-center gap-2">
-				<input type="radio" value="in-order" bind:group={draft.order} /> In order
-			</label>
-			<label class="flex items-center gap-2">
-				<input type="radio" value="random" bind:group={draft.order} /> At random
-			</label>
-		</fieldset>
 		<label class="block">
 			<span class="font-medium text-gray-700">Every</span>
 			<span class="mt-1 flex items-center gap-2">
@@ -252,14 +277,6 @@
 				/>
 				minutes
 			</span>
-		</label>
-		<label class="block">
-			<span class="font-medium text-gray-700">Then</span>
-			<select class="mt-1 w-full rounded border border-gray-300 px-2 py-1" bind:value={draft.mode}>
-				{#each MODES as mode (mode.value)}
-					<option value={mode.value}>{mode.label}</option>
-				{/each}
-			</select>
 		</label>
 	</div>
 

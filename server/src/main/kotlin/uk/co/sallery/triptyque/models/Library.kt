@@ -16,6 +16,8 @@ data class LibraryItem(
     val collections: List<String>,
     /** The one canvas that can show it (an SD-card video plays only on the canvas holding the card), if any. */
     val onlyOn: Long? = null,
+    /** For each collection (by id) where it's in a triptych: that triptych's items, in order. */
+    val triptychs: Map<String, List<Long>> = emptyMap(),
 )
 
 /** Progress of a library refresh. [expected] grows as each collection reports its size. */

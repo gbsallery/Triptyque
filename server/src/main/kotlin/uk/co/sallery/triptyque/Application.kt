@@ -96,7 +96,17 @@ fun Application.module() {
         curation::sdVideo,
         SdCardPlayer(sdCanvas),
     )
-    scheduler = Scheduler(rooms, frames, curation::playableItems, ScheduleStore(dataDir))
+    // Canvas names, for ordering a room's canvases as the Home page does when the room has no order of its own.
+    val names = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    val hangOrder: suspend (uk.co.sallery.triptyque.models.Room) -> List<Long> = { room ->
+        if (room.ordered) {
+            room.deviceIds
+        } else {
+            if (room.deviceIds.any { !names.containsKey(it) }) runCatching { devices.list().forEach { names[it.id] = it.name } }
+            room.deviceIds.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { names[it] ?: "" })
+        }
+    }
+    scheduler = Scheduler(rooms, frames, curation::playableItems, ScheduleStore(dataDir), hangOrder = hangOrder)
     launch {
         // Schedules made before Triptyque Collections named Library collections: carry each over to a collection.
         scheduler.migrate(isCollection = { id -> curation.collections().any { it.collection.id == id } }) { name ->

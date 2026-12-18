@@ -82,6 +82,8 @@ class Scheduler(
     private val store: ScheduleStore,
     private val clock: Clock = Clock.systemUTC(),
     private val random: Random = Random.Default,
+    /** A room's canvases in the order they hang (a triptych's items go up in this order). */
+    private val hangOrder: suspend (Room) -> List<Long> = { it.deviceIds },
 ) {
     private val log = LoggerFactory.getLogger(Scheduler::class.java)
     private val lock = Mutex()
@@ -126,7 +128,10 @@ class Scheduler(
         if (update.enabled && collections.isEmpty()) throw ScheduleException("Add a collection before switching the schedule on")
 
         val before = scheduleOf(roomId)
-        val after = Schedule(roomId, collections, update.order, update.mode, update.intervalMinutes, update.enabled)
+        val after = Schedule(
+            roomId, collections, update.order, update.mode, update.intervalMinutes, update.enabled,
+            plays = update.plays.filterKeys { it in collections },
+        )
         var run = runOf(roomId)
         if (before.enabled && !after.enabled) {
             run?.let { restore(it, it.originals.keys) }
@@ -235,12 +240,14 @@ class Scheduler(
 
         val ready = room.deviceIds.filter { it in run.held }
         val showing = run.displays.associateBy { it.deviceId }
+        val mode = schedule.playOf(schedule.collections.getOrNull(run.collectionIndex.mod(schedule.collections.size.coerceAtLeast(1)))).mode
         val targets: List<Long> = when {
             ready.isEmpty() -> emptyList()
             filled.add(room.id) -> ready
             ready.any { it !in showing } -> ready.filter { it !in showing }
             now - (run.lastChangeAt ?: 0) < schedule.intervalMinutes * 60L -> emptyList()
-            else -> when (schedule.mode) {
+            run.triptych -> ready // a triptych is replaced whole
+            else -> when (mode) {
                 RefreshMode.ALL -> ready
                 RefreshMode.ONE_AT_RANDOM -> listOf(ready.random(random))
                 RefreshMode.OLDEST -> listOf(ready.minBy { showing[it]?.since ?: 0 })
@@ -299,9 +306,27 @@ class Scheduler(
         var run = start
         val picks = mutableListOf<Pair<Long, LibraryItem>>()
         var planned = run
-        for (deviceId in targets) {
+        var triptych = false
+        var queue = targets
+        while (queue.isNotEmpty()) {
+            val deviceId = queue.first()
+            queue = queue.drop(1)
             val elsewhere = planned.displays.filter { it.deviceId != deviceId }.map { it.itemId } + picks.map { it.second.id }
-            val (item, next) = pick(schedule, planned, deviceId, run.orientations[deviceId], elsewhere.toSet(), mustFit) ?: break
+            val (item, next) = pick(schedule, planned, deviceId, run.orientations[deviceId], elsewhere.toSet(), mustFit, solo = triptych || mustFit)
+                ?: break
+            val members = item.triptychs[schedule.collections[next.collectionIndex]]
+            if (members != null && !triptych) {
+                // Part of a triptych: its items go up together, one per canvas in hang order; any canvas left over
+                // gets an item of its own.
+                triptych = true
+                val byId = library().associateBy { it.id }
+                val canvases = hangOrder(room).filter { it in run.held }
+                picks.clear()
+                canvases.zip(members).forEach { (canvas, id) -> byId[id]?.let { picks += canvas to it } }
+                planned = next.copy(shown = (next.shown + members).distinct())
+                queue = canvases.drop(members.size)
+                continue
+            }
             picks += deviceId to item
             planned = next.copy(shown = next.shown + item.id)
         }
@@ -332,7 +357,8 @@ class Scheduler(
                 shown = planned.shown.filter { it !in notSent || it in run.shown },
                 displays = planned.displays.filter { it.deviceId !in sentIds } +
                     sent.map { (deviceId, item) -> DisplayState(deviceId, item.id, now, now) },
-                lastChangeAt = if (resetTimer) now else run.lastChangeAt,
+                lastChangeAt = if (resetTimer || triptych) now else run.lastChangeAt,
+                triptych = if (mustFit) run.triptych else triptych,
             )
             save(file.schedules, run, room.id)
         }
@@ -428,13 +454,19 @@ class Scheduler(
         orientation: String?,
         onOthers: Set<Long>,
         mustFit: Boolean = false,
+        /** Not an item in a triptych (filling canvases a triptych leaves over, or a single turned canvas). */
+        solo: Boolean = false,
     ): Pair<LibraryItem, ScheduleRun>? {
         if (schedule.collections.isEmpty()) return null
         val items = library()
         var run = start.copy(collectionIndex = start.collectionIndex.mod(schedule.collections.size))
         repeat(schedule.collections.size + 1) {
             val name = schedule.collections[run.collectionIndex]
-            val pool = items.filter { name in it.collections && (it.onlyOn == null || it.onlyOn == deviceId) }
+            val order = schedule.playOf(name).order
+            val pool = items.filter { item ->
+                name in item.collections && (item.onlyOn == null || item.onlyOn == deviceId) &&
+                    (order != PickOrder.TRIPTYCHS || name in item.triptychs) && !(solo && name in item.triptychs)
+            }
             val unseen = pool.filter { it.id !in run.shown }
             val available = unseen.filter { it.id !in onOthers }
             if (mustFit && available.none { fits(it, orientation) }) {
@@ -443,7 +475,9 @@ class Scheduler(
             }
             if (available.isNotEmpty()) {
                 val fitting = available.filter { fits(it, orientation) }.ifEmpty { available }
-                val chosen = if (schedule.order == PickOrder.IN_ORDER) fitting.first() else fitting.random(random)
+                // A triptych's items may be any shape: it goes up as arranged.
+                val candidates = if (order == PickOrder.TRIPTYCHS) available else fitting
+                val chosen = if (order == PickOrder.RANDOM) candidates.random(random) else candidates.first()
                 return chosen to run
             }
             if (unseen.isNotEmpty()) return null // what's left of this collection is already up elsewhere

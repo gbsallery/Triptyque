@@ -34,6 +34,8 @@ data class ScheduleRun(
     val held: List<Long> = emptyList(),
     /** Each canvas's orientation ("horizontal" or "vertical"), as Meural reported it. */
     val orientations: Map<Long, String> = emptyMap(),
+    /** Whether the canvases show a triptych, so the next change replaces them all. */
+    val triptych: Boolean = false,
 )
 
 @Serializable

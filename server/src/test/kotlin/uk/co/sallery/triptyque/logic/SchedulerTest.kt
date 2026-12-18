@@ -457,4 +457,55 @@ class SchedulerTest {
         assertTrue(frames.showing(3) != -5L, "once the video is over canvas 3 changes, without waiting for the interval")
         assertEquals(before, frames.showing(1), "canvas 1 isn't due yet")
     }
+
+    @Test
+    fun `an item in a triptych brings the rest up with it, in hang order, and they're replaced together`() = runTest {
+        val roomId = room(1, 2, 3)
+        val trio = mapOf("Sea" to listOf(11L, 12L, 13L))
+        items = listOf(
+            item(10, "landscape", "Sea"),
+            item(11, "portrait", "Sea").copy(triptychs = trio),
+            item(12, "landscape", "Sea").copy(triptychs = trio),
+            item(13, "landscape", "Sea").copy(triptychs = trio),
+            item(14, "landscape", "Sea"),
+            item(15, "landscape", "Sea"),
+            item(16, "portrait", "Sea"),
+        )
+        val scheduler = Scheduler(rooms, frames, { items }, ScheduleStore(dir), clock, Random(1), hangOrder = { listOf(3L, 2L, 1L) })
+        scheduler.update(roomId, update(collections = listOf("Sea"), mode = RefreshMode.ONE_AT_RANDOM))
+        scheduler.tick()
+        // The portrait canvas's pick is 11, which is in the triptych: so the whole room shows it, in hang order.
+        assertEquals(listOf(11L, 12L, 13L), listOf(3L, 2L, 1L).map { frames.showing(it) })
+
+        clock.seconds += 301
+        scheduler.tick()
+        val after = (1L..3L).map { frames.showing(it) }
+        assertTrue(after.none { it in setOf(11L, 12L, 13L) }, "all three replaced at the next change, though it's one at a time")
+
+        clock.seconds += 301
+        scheduler.tick()
+        assertEquals(2, (1L..3L).map { frames.showing(it) }.zip(after).count { (now, before) -> now == before }, "then one at a time again")
+    }
+
+    @Test
+    fun `a collection set to triptychs only plays nothing else, while the next one plays as it's set to`() = runTest {
+        val roomId = room(1, 3)
+        val pair = mapOf("Sea" to listOf(12L, 13L))
+        items = items.map { if (it.id in pair.getValue("Sea")) it.copy(triptychs = pair) else it }
+        val scheduler = scheduler()
+        val plays = mapOf(
+            "Sea" to uk.co.sallery.triptyque.models.CollectionPlay(PickOrder.TRIPTYCHS, RefreshMode.ALL),
+            "Hills" to uk.co.sallery.triptyque.models.CollectionPlay(PickOrder.IN_ORDER, RefreshMode.ALL),
+        )
+        scheduler.update(roomId, update().copy(plays = plays + ("Gone" to plays.getValue("Sea"))))
+        assertEquals(plays, scheduler.view(roomId).schedule.plays, "kept for the schedule's collections only")
+
+        scheduler.tick()
+        assertEquals(listOf(12L, 13L), listOf(1L, 3L).map { frames.showing(it) })
+
+        clock.seconds += 301
+        scheduler.tick()
+        assertEquals("Hills", scheduler.view(roomId).collection, "Sea's only triptych has been shown")
+        assertEquals(listOf(20L, 21L).toSet(), listOf(1L, 3L).map { frames.showing(it) }.toSet())
+    }
 }

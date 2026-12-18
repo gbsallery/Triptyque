@@ -38,3 +38,24 @@ export function curatedOnly(
 ): TriptyqueCollection | undefined {
 	return collections.find((c) => c.sources.length === 1 && sameSource(c.sources[0], source));
 }
+
+/** A run of items on the curation page: one triptych (by its index) kept together, or a single item. */
+export type ItemGroup = { triptych: number | null; items: CuratedItem[] };
+
+/** [items] in order, but with each triptych's items pulled together, where its first item is, in its own order. */
+export function groupTriptychs(items: CuratedItem[], triptychs: string[][]): ItemGroup[] {
+	const byKey = new Map(items.map((item) => [item.key, item]));
+	const triptychOf = new Map(triptychs.flatMap((t, i) => t.map((key) => [key, i] as const)));
+	const placed = new Set<number>();
+	const groups: ItemGroup[] = [];
+	for (const item of items) {
+		const t = triptychOf.get(item.key);
+		if (t === undefined) {
+			groups.push({ triptych: null, items: [item] });
+		} else if (!placed.has(t)) {
+			placed.add(t);
+			groups.push({ triptych: t, items: triptychs[t].flatMap((key) => byKey.get(key) ?? []) });
+		}
+	}
+	return groups;
+}

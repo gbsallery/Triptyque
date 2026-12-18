@@ -212,4 +212,24 @@ class CurationTest {
         assertEquals(null, curation.photo(video.id), "not a photo to upload")
         assertFailsWith<CurationException> { curation.curate(CurationSource(SourceKind.SD_CARD, "middle", "Bad")) }
     }
+
+    @Test
+    fun `clicks build triptychs of three, take items out again, and only playable sets of two or more play together`() = runTest {
+        val curation = curation()
+        val mine = curation.create("Shore")
+        curation.addSource(mine.id, holidays) // meural:1 and meural:2
+        curation.addSource(mine.id, playlist)
+        curation.resolve(playlist) // meural:70
+        for (key in listOf("meural:1", "meural:2", "meural:70", "meural:3")) curation.clickTriptych(mine.id, key)
+        assertEquals(listOf(listOf("meural:1", "meural:2", "meural:70"), listOf("meural:3")), curation.collection(mine.id).triptychs)
+
+        val played = curation.playableItems().associateBy { it.id }
+        assertEquals(mapOf(mine.id to listOf(1L, 2L, 70L)), played.getValue(2).triptychs)
+
+        curation.clickTriptych(mine.id, "meural:3")
+        curation.clickTriptych(mine.id, "meural:2")
+        assertEquals(listOf(listOf("meural:1", "meural:70")), curation.collection(mine.id).triptychs, "taken out, and the emptied one gone")
+        curation.exclude(mine.id, "meural:70", excluded = true)
+        assertEquals(emptyMap(), curation.playableItems().single { it.id == 1L }.triptychs, "one playable item isn't a triptych")
+    }
 }
