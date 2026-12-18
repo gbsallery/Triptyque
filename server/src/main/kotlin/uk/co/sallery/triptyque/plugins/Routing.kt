@@ -7,6 +7,8 @@ import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.delete
+import io.ktor.server.routing.patch
+import io.ktor.server.routing.put
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
@@ -15,11 +17,15 @@ import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.NotConnectedException
+import uk.co.sallery.triptyque.logic.RoomException
+import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.meural.MeuralAuthException
 import uk.co.sallery.triptyque.meural.MeuralBlockedException
 import uk.co.sallery.triptyque.meural.MeuralException
 import uk.co.sallery.triptyque.models.ApiError
 import uk.co.sallery.triptyque.models.ChallengeAnswer
+import uk.co.sallery.triptyque.models.RoomAssignment
+import uk.co.sallery.triptyque.models.RoomRequest
 import uk.co.sallery.triptyque.models.SignInRequest
 
 @Serializable
@@ -27,10 +33,13 @@ data class Status(val name: String, val status: String)
 
 private val log = LoggerFactory.getLogger("uk.co.sallery.triptyque.Routing")
 
-fun Application.configureRouting(devices: Devices) {
+fun Application.configureRouting(devices: Devices, rooms: Rooms) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<MeuralAuthException> { call, e -> call.respond(HttpStatusCode.Unauthorized, ApiError(e.message!!)) }
+        exception<RoomException> { call, e ->
+            call.respond(if (e.notFound) HttpStatusCode.NotFound else HttpStatusCode.BadRequest, ApiError(e.message!!))
+        }
         exception<MeuralBlockedException> { call, e ->
             call.respond(HttpStatusCode.ServiceUnavailable, ApiError(e.message!!))
         }
@@ -71,6 +80,24 @@ fun Application.configureRouting(devices: Devices) {
             }
 
             get("/devices") { call.respond(devices.list()) }
+            put("/devices/{deviceId}/room") {
+                val deviceId = call.parameters["deviceId"]?.toLongOrNull()
+                if (deviceId == null) {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("Device ids are numbers"))
+                    return@put
+                }
+                call.respond(rooms.assign(deviceId, call.receive<RoomAssignment>().roomId))
+            }
+
+            route("/rooms") {
+                get { call.respond(rooms.list()) }
+                post { call.respond(HttpStatusCode.Created, rooms.create(call.receive<RoomRequest>().name)) }
+                patch("/{id}") { call.respond(rooms.rename(call.parameters["id"]!!, call.receive<RoomRequest>().name)) }
+                delete("/{id}") {
+                    rooms.delete(call.parameters["id"]!!)
+                    call.respond(HttpStatusCode.NoContent)
+                }
+            }
         }
     }
 }

@@ -1,0 +1,32 @@
+import type { Device } from './api';
+
+export type Room = { id: string; name: string; deviceIds: number[] };
+
+/** Pseudo-room id for devices that are not in any room. */
+export const UNASSIGNED = 'unassigned';
+
+export type RoomTab = { id: string; name: string; devices: Device[] };
+
+/**
+ * The tabs to show on the home page: one per room, in order, plus "Unassigned" when any device is in
+ * no room. Device ids in a room that the account no longer has are ignored.
+ */
+export function roomTabs(rooms: Room[], devices: Device[]): RoomTab[] {
+	const byId = new Map(devices.map((d) => [d.id, d]));
+	const tabs: RoomTab[] = rooms.map((room) => ({
+		id: room.id,
+		name: room.name,
+		devices: room.deviceIds.flatMap((id) => byId.get(id) ?? [])
+	}));
+	const assigned = new Set(rooms.flatMap((r) => r.deviceIds));
+	const unassigned = devices.filter((d) => !assigned.has(d.id));
+	if (unassigned.length > 0) {
+		tabs.push({ id: UNASSIGNED, name: 'Unassigned', devices: unassigned });
+	}
+	return tabs;
+}
+
+/** The room a device is in, if any. */
+export function roomOf(rooms: Room[], deviceId: number): Room | undefined {
+	return rooms.find((r) => r.deviceIds.includes(deviceId));
+}

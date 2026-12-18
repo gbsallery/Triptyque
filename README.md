@@ -29,9 +29,12 @@ Open **Devices** and sign in with your NETGEAR (Meural) account to discover your
 email or text a verification code, which the page then asks for. The home page then shows what each canvas
 is currently displaying.
 
+Use **Rooms** to create rooms and put each canvas in one; the home page then has a tab per room.
+
 Triptyque keeps local state in `~/.triptyque` (override with `TRIPTYQUE_DATA_DIR`). The Meural sign-in is
 stored there as `meural-credentials.json`, readable only by you. It holds your email and the Meural access
 and refresh tokens, never your password. Access tokens are refreshed automatically. Use **Disconnect** on the Devices page to delete it.
+Rooms are kept alongside, in `rooms.json`.
 
 Set `API_URL` to point the dev proxy elsewhere. `MEURAL_BASE_URL`, `NETGEAR_COGNITO_URL` and
 `NETGEAR_ACCOUNTS_URL` override the Meural and NETGEAR endpoints.

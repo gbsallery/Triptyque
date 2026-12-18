@@ -2,6 +2,8 @@ package uk.co.sallery.triptyque
 
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
+import io.ktor.client.request.put
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -15,7 +17,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
+import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.meural.FakeCloud
 import uk.co.sallery.triptyque.meural.FakeCloud.Flow
 import kotlin.io.path.createTempDirectory
@@ -27,11 +31,16 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class ApplicationTest {
-    private val store = CredentialStore(createTempDirectory("triptyque-app-test"))
+    private val dataDir = createTempDirectory("triptyque-app-test")
+    private val store = CredentialStore(dataDir)
     private val cloud = FakeCloud()
 
     private fun ApplicationTestBuilder.app() = application {
-        triptyque(allowedHosts = emptyList(), devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock))
+        triptyque(
+            allowedHosts = emptyList(),
+            devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock),
+            rooms = Rooms(RoomStore(dataDir)),
+        )
     }
 
     private suspend fun ApplicationTestBuilder.postJson(path: String, body: String) =
@@ -140,5 +149,40 @@ class ApplicationTest {
         signIn("secret")
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/meural/account").status)
         assertNull(store.load())
+    }
+
+    private suspend fun ApplicationTestBuilder.sendJson(method: String, path: String, body: String) = when (method) {
+        "PUT" -> client.put(path) { contentType(ContentType.Application.Json); setBody(body) }
+        "PATCH" -> client.patch(path) { contentType(ContentType.Application.Json); setBody(body) }
+        else -> error(method)
+    }
+
+    @Test
+    fun `rooms can be created, renamed, filled and deleted`() = testApplication {
+        app()
+
+        val created = postJson("/api/rooms", """{"name":"Dining room"}""")
+        assertEquals(HttpStatusCode.Created, created.status)
+        val id = created.field("id")!!
+
+        assertEquals(HttpStatusCode.OK, sendJson("PATCH", "/api/rooms/$id", """{"name":"Dining"}""").status)
+        assertEquals(HttpStatusCode.OK, sendJson("PUT", "/api/devices/2/room", """{"roomId":"$id"}""").status)
+        assertContains(client.get("/api/rooms").bodyAsText(), """"name":"Dining","deviceIds":[2]""")
+
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/rooms/$id").status)
+        assertEquals("[]", client.get("/api/rooms").bodyAsText())
+    }
+
+    @Test
+    fun `room mistakes are reported`() = testApplication {
+        app()
+        postJson("/api/rooms", """{"name":"Landing"}""")
+
+        val duplicate = postJson("/api/rooms", """{"name":"landing"}""")
+        assertEquals(HttpStatusCode.BadRequest, duplicate.status)
+        assertContains(duplicate.bodyAsText(), "already a room")
+        assertEquals(HttpStatusCode.NotFound, sendJson("PUT", "/api/devices/2/room", """{"roomId":"nope"}""").status)
+        assertEquals(HttpStatusCode.BadRequest, sendJson("PUT", "/api/devices/abc/room", """{"roomId":null}""").status)
+        assertEquals(HttpStatusCode.NotFound, client.delete("/api/rooms/nope").status)
     }
 }

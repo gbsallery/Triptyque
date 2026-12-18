@@ -1,13 +1,21 @@
-import { api, ApiError, type Device } from '#lib';
+import { api, ApiError, type Device, type Room } from '#lib';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => {
+export const load: PageLoad = async ({ fetch, url }) => {
+	const selected = url.searchParams.get('room');
 	try {
-		return { devices: await api<Device[]>('devices', { fetcher: fetch }), problem: null };
+		const [devices, rooms] = await Promise.all([
+			api<Device[]>('devices', { fetcher: fetch }),
+			api<Room[]>('rooms', { fetcher: fetch })
+		]);
+		return { devices, rooms, selected, problem: null };
 	} catch (e) {
-		if (e instanceof ApiError && e.status === 409) {
-			return { devices: null, problem: 'not-connected' as const };
-		}
-		return { devices: null, problem: e instanceof Error ? e.message : String(e) };
+		const problem =
+			e instanceof ApiError && e.status === 409
+				? ('not-connected' as const)
+				: e instanceof Error
+					? e.message
+					: String(e);
+		return { devices: null, rooms: [] as Room[], selected, problem };
 	}
 };
