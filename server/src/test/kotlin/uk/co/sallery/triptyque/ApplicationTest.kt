@@ -57,6 +57,13 @@ class ApplicationTest {
             request.url.encodedPath.endsWith("get_gallery_status_json/") -> respond(
                 """{"status":"pass","response":{"current_gallery":"7","current_item":"555","current_gallery_name":"Impressionists"}}""",
             )
+            request.url.encodedPath.endsWith("get_wifi_connections_json/") -> respond(
+                """{"status":"pass","response":[""" +
+                    """{"name":"Neighbour","register":false,"status":false,"signal":"60"},""" +
+                    """{"name":"Old","register":true,"status":false,"signal":"20"},""" +
+                    """{"name":"Home","register":true,"status":true,"signal":"90"}]}""",
+            )
+            request.url.encodedPath.endsWith("delete_wifi_connection/") -> respond("""{"status":"pass","response":"ok"}""")
             request.url.encodedPath.endsWith("control_check/system/") -> respond(
                 """{"status":"pass","response":{"version":"2.3.3","wifi_status":{"name":"Home","signal":"-48","freq":"5220","bit":"433.3"}}}""",
             )
@@ -350,5 +357,24 @@ class ApplicationTest {
 
         val asleep = canvases.first { it["localIp"]!!.jsonPrimitive.content == "10.0.0.2" }
         assertEquals("DROPPED", asleep["recent"]!!.jsonArray.single().jsonObject["failure"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a canvas's networks are listed, and only a saved one not in use can be forgotten`() = testApplication {
+        app()
+        signIn("secret")
+
+        val listed = Json.parseToJsonElement(client.get("/api/devices/1/networks").bodyAsText()).jsonArray.map { it.jsonObject }
+        assertEquals(listOf("Home", "Old", "Neighbour"), listed.map { it["name"]!!.jsonPrimitive.content })
+        assertEquals(listOf("false", "true", "false"), listed.map { it["canForget"]!!.jsonPrimitive.content })
+
+        val inUse = postJson("/api/devices/1/networks/forget", """{"name":"Home"}""")
+        assertEquals(HttpStatusCode.Conflict, inUse.status)
+        assertContains(inUse.bodyAsText(), "take the canvas offline")
+        assertEquals(HttpStatusCode.Conflict, postJson("/api/devices/1/networks/forget", """{"name":"Neighbour"}""").status)
+        assertEquals(0, canvasRequests.count { it.endsWith("delete_wifi_connection/") }, "nothing sent when refused")
+
+        assertEquals(HttpStatusCode.OK, postJson("/api/devices/1/networks/forget", """{"name":"Old"}""").status)
+        assertEquals(listOf("10.0.0.1 /remote/control_command_post/delete_wifi_connection/"), canvasRequests.filter { it.endsWith("delete_wifi_connection/") })
     }
 }

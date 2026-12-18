@@ -23,6 +23,7 @@ import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
+import uk.co.sallery.triptyque.logic.RefusedException
 import uk.co.sallery.triptyque.logic.NotConnectedException
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.RoomException
@@ -36,6 +37,7 @@ import uk.co.sallery.triptyque.meural.Swipe
 import uk.co.sallery.triptyque.models.ApiError
 import uk.co.sallery.triptyque.models.ChallengeAnswer
 import uk.co.sallery.triptyque.models.RoomAssignment
+import uk.co.sallery.triptyque.models.ForgetNetwork
 import uk.co.sallery.triptyque.models.RoomOrder
 import uk.co.sallery.triptyque.models.RoomRequest
 import uk.co.sallery.triptyque.models.SignInRequest
@@ -59,6 +61,7 @@ fun Application.configureRouting(
         exception<RoomException> { call, e ->
             call.respond(if (e.notFound) HttpStatusCode.NotFound else HttpStatusCode.BadRequest, ApiError(e.message!!))
         }
+        exception<RefusedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
         exception<UnknownDeviceException> { call, e -> call.respond(HttpStatusCode.NotFound, ApiError(e.message!!)) }
         exception<LocalMeuralException> { call, e ->
             log.warn("Local canvas command failed: {}", e.message)
@@ -131,6 +134,24 @@ fun Application.configureRouting(
                 }
                 control.swipe(deviceId, direction)
                 call.respond(HttpStatusCode.NoContent)
+            }
+
+            get("/devices/{deviceId}/networks") {
+                val deviceId = call.parameters["deviceId"]?.toLongOrNull()
+                if (deviceId == null) {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("Device ids are numbers"))
+                    return@get
+                }
+                call.respond(control.networks(deviceId))
+            }
+
+            post("/devices/{deviceId}/networks/forget") {
+                val deviceId = call.parameters["deviceId"]?.toLongOrNull()
+                if (deviceId == null) {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("Device ids are numbers"))
+                    return@post
+                }
+                call.respond(control.forgetNetwork(deviceId, call.receive<ForgetNetwork>().name))
             }
 
             get("/diagnostics") { call.respond(reachability.view()) }

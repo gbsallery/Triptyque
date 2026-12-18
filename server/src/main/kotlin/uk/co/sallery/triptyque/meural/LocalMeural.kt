@@ -7,13 +7,17 @@ import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.net.ConnectException
@@ -39,6 +43,12 @@ data class CanvasSystem(
     val linkRateMbps: Double?,
     val firmware: String?,
 )
+
+/**
+ * A Wi-Fi network as the canvas sees it. [saved] networks are the ones it remembers (and will rejoin);
+ * the rest are merely in range. [signalPercent] is the canvas's own 0–100 reading.
+ */
+data class WifiNetwork(val name: String, val saved: Boolean, val connected: Boolean, val signalPercent: Int?)
 
 /** Why a canvas couldn't be reached, from the most to the least fundamental. */
 enum class Failure {
@@ -108,6 +118,45 @@ class LocalMeural(
             linkRateMbps = wifi.string("bit")?.toDoubleOrNull(),
             firmware = system.string("version"),
         ) to elapsed
+    }
+
+    /** The networks the canvas remembers or can see, as its own setup page lists them. */
+    suspend fun wifiNetworks(ip: String): List<WifiNetwork> {
+        val list = read(ip, "get_wifi_connections_json/") as? JsonArray ?: return emptyList()
+        return list.mapNotNull { entry ->
+            val network = entry as? JsonObject ?: return@mapNotNull null
+            val name = network.string("name")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            WifiNetwork(
+                name = name,
+                saved = network.flag("register"),
+                connected = network.flag("status"),
+                signalPercent = network.string("signal")?.toIntOrNull(),
+            )
+        }
+    }
+
+    /**
+     * Makes the canvas forget a saved network, as its own setup page's "remove" does (a form post naming the
+     * network). If it was the network the canvas is using, the canvas drops off it, so callers must check.
+     */
+    suspend fun forgetNetwork(ip: String, name: String) {
+        val response = try {
+            http.submitFormWithBinaryData(
+                url = "http://$ip/remote/control_command_post/delete_wifi_connection/",
+                formData = formData { append("parameter", name) },
+            ) { header(HttpHeaders.Connection, "close") }
+        } catch (e: Exception) {
+            val failure = classify(e)
+            throw LocalMeuralException("Couldn't reach the canvas at $ip on the local network (${describe(failure)})", failure)
+        }
+        val text = response.bodyAsText()
+        val status = runCatching { (Json.parseToJsonElement(text) as JsonObject).string("status") }.getOrNull()
+        if (!response.status.isSuccess() || (status != null && status != "pass")) {
+            throw LocalMeuralException(
+                "The canvas at $ip wouldn't forget \"$name\" (${response.status.value} ${text.take(100)})",
+                Failure.BAD_RESPONSE,
+            )
+        }
     }
 
     private suspend fun read(ip: String, path: String): Any? {
@@ -184,4 +233,6 @@ class LocalMeural(
     }
 
     private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+
+    private fun JsonObject.flag(key: String) = (this[key] as? JsonPrimitive)?.booleanOrNull ?: false
 }

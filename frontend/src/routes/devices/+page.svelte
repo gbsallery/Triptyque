@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { api, DevicePreview, type ConnectResult } from '#lib';
+	import { api, CanvasNetworks, DevicePreview, type ConnectResult } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -167,9 +167,16 @@
 		{data.devices.length}
 		{data.devices.length === 1 ? 'canvas' : 'canvases'} found
 	</h2>
-	<ul class="mt-4 grid grid-cols-2 items-center gap-8 sm:grid-cols-4">
+	<ul class="mt-4 grid grid-cols-2 gap-8 sm:grid-cols-4">
 		{#each data.devices as device (device.id)}
-			<li><DevicePreview {device} /></li>
+			<li class="self-start">
+				<DevicePreview {device} />
+				<CanvasNetworks {device} />
+			</li>
 		{/each}
 	</ul>
+	<p class="mt-8 text-sm text-gray-500">
+		Restarting a canvas isn't possible from here: neither the canvas's local controls nor Meural's
+		online service offer a restart. Unplug it for a few seconds instead.
+	</p>
 {/if}

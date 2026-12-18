@@ -8,3 +8,4 @@ export * from './health';
 export * from './order';
 export { default as LibraryItemDialog } from './LibraryItemDialog.svelte';
 export { default as MetadataOverview } from './MetadataOverview.svelte';
+export { default as CanvasNetworks } from './CanvasNetworks.svelte';

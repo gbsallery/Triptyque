@@ -4,6 +4,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
+import io.ktor.client.engine.mock.toByteArray
 import kotlinx.coroutines.test.runTest
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import java.io.IOException
@@ -130,5 +131,44 @@ class LocalMeuralTest {
 
         assertEquals(GalleryStatus(10863, 79421, "Louvre"), status)
         assertEquals(2, calls)
+    }
+
+    @Test
+    fun `wifi networks are read as saved, connected and in range`() = runTest {
+        val engine = MockEngine {
+            respond(
+                """{"status":"pass","response":[""" +
+                    """{"index":3,"name":"Home","register":true,"connect":true,"delete":true,"security":1,"status":true,"signal":"92"},""" +
+                    """{"index":1,"name":"Neighbour","register":false,"connect":true,"delete":false,"security":1,"status":false,"signal":"40"},""" +
+                    """{"index":2,"name":"","register":false,"status":false,"signal":"10"}]}""",
+            )
+        }
+
+        val networks = LocalMeural(engine).wifiNetworks("10.0.0.5")
+
+        assertEquals(
+            listOf(WifiNetwork("Home", saved = true, connected = true, 92), WifiNetwork("Neighbour", saved = false, connected = false, 40)),
+            networks,
+        )
+    }
+
+    @Test
+    fun `forgetting a network posts its name as the canvas's own page does, once`() = runTest {
+        val seen = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            val body = String(request.body.toByteArray())
+            seen += "${request.method.value} ${request.url} ${Regex("name=\"?parameter\"?").containsMatchIn(body)} ${body.contains("Old Wifi")}"
+            respond("""{"status":"pass","response":"ok"}""")
+        }
+
+        LocalMeural(engine).forgetNetwork("10.0.0.5", "Old Wifi")
+
+        assertEquals(listOf("POST http://10.0.0.5/remote/control_command_post/delete_wifi_connection/ true true"), seen)
+    }
+
+    @Test
+    fun `a refused forget is an error`() = runTest {
+        val engine = MockEngine { respond("""{"status":"fail","response":"no"}""") }
+        assertFailsWith<LocalMeuralException> { LocalMeural(engine).forgetNetwork("10.0.0.5", "Old") }
     }
 }

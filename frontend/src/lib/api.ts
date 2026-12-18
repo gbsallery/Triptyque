@@ -113,6 +113,17 @@ export type FieldCoverage = {
 
 export type MetadataOverview = { items: number; fields: FieldCoverage[] };
 
+/** A Wi-Fi network a canvas remembers (`saved`) or can see. */
+export type CanvasNetwork = {
+	name: string;
+	saved: boolean;
+	connected: boolean;
+	/** The canvas's own 0–100 reading. */
+	signalPercent: number | null;
+	/** Saved and not in use: forgetting it can't take the canvas offline. */
+	canForget: boolean;
+};
+
 /** Result of a sign-in step: connected, or NETGEAR wants a verification code. */
 export type ConnectResult =
 	| { status: 'connected'; devices: Device[] }
