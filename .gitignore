@@ -1,0 +1,22 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+
+# IntelliJ (project is defined by Gradle and package.json; import rather than commit .idea)
+.idea/
+*.iml
+out/
+
+# Node / SvelteKit (frontend/.gitignore covers the rest)
+node_modules/
+
+# Local secrets and settings
+.env
+.env.*
+!.env.example
+local.properties
+.claude/settings.local.json
+
+# OS
+.DS_Store
