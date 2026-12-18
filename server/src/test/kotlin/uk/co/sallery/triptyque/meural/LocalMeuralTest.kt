@@ -5,7 +5,11 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,7 +44,77 @@ class LocalMeuralTest {
     fun `an unreachable canvas is an error`() = runTest {
         val engine = MockEngine { throw IOException("connection refused") }
         val error = assertFailsWith<LocalMeuralException> { LocalMeural(engine).swipe("10.0.0.5", Swipe.DOWN) }
-        assertEquals("Couldn't reach the canvas at 10.0.0.5 on the local network", error.message)
+        assertEquals("Couldn't reach the canvas at 10.0.0.5 on the local network (the connection dropped)", error.message)
+        assertEquals(Failure.DROPPED, error.failure)
+    }
+
+    @Test
+    fun `a swipe is retried when no connection could be made, since nothing reached the canvas`() = runTest {
+        var calls = 0
+        val engine = MockEngine {
+            calls++
+            if (calls < 3) throw ConnectTimeoutException("Connect timeout has expired")
+            respond("""{"status":"pass","response":"ok"}""")
+        }
+
+        LocalMeural(engine).swipe("10.0.0.5", Swipe.RIGHT)
+
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun `a swipe is given up after three failed connection attempts`() = runTest {
+        var calls = 0
+        val engine = MockEngine {
+            calls++
+            throw ConnectTimeoutException("Connect timeout has expired")
+        }
+
+        val error = assertFailsWith<LocalMeuralException> { LocalMeural(engine).swipe("10.0.0.5", Swipe.RIGHT) }
+
+        assertEquals(3, calls)
+        assertEquals(Failure.CONNECT_TIMEOUT, error.failure)
+    }
+
+    @Test
+    fun `a swipe that may have been sent is never repeated`() = runTest {
+        for (thrown in listOf(SocketTimeoutException("read timed out"), IOException("connection reset"))) {
+            var calls = 0
+            val engine = MockEngine {
+                calls++
+                throw thrown
+            }
+            assertFailsWith<LocalMeuralException> { LocalMeural(engine).swipe("10.0.0.5", Swipe.UP) }
+            assertEquals(1, calls, "after ${thrown::class.simpleName}")
+        }
+    }
+
+    @Test
+    fun `failures are told apart`() = runTest {
+        val cases = mapOf(
+            NoRouteToHostException("No route to host") to Failure.NO_ROUTE,
+            ConnectException("Connection refused") to Failure.REFUSED,
+            SocketTimeoutException("Read timed out") to Failure.READ_TIMEOUT,
+        )
+        for ((thrown, expected) in cases) {
+            val engine = MockEngine { throw thrown }
+            val error = assertFailsWith<LocalMeuralException> { LocalMeural(engine).galleryStatus("10.0.0.5") }
+            assertEquals(expected, error.failure, "for ${thrown::class.simpleName}")
+        }
+    }
+
+    @Test
+    fun `system info reports the Wi-Fi link without the hotspot password`() = runTest {
+        val engine = MockEngine {
+            respond(
+                """{"status":"pass","response":{"version":"2.3.3_2.0.13","wifi_status":{"state":"wifi","name":"Home",""" +
+                    """"ip":"10.0.0.5","signal":"-71","freq":"2437","bit":"65.0","softap":{"password":"secret"}}}}""",
+            )
+        }
+
+        val (system, _) = LocalMeural(engine).system("10.0.0.5")
+
+        assertEquals(CanvasSystem("Home", -71, 2437, 65.0, "2.3.3_2.0.13"), system)
     }
 
     @Test

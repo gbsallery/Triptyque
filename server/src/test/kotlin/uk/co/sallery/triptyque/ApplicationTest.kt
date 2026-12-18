@@ -14,6 +14,7 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -24,6 +25,7 @@ import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Library
+import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.Rooms
@@ -55,9 +57,14 @@ class ApplicationTest {
             request.url.encodedPath.endsWith("get_gallery_status_json/") -> respond(
                 """{"status":"pass","response":{"current_gallery":"7","current_item":"555","current_gallery_name":"Impressionists"}}""",
             )
+            request.url.encodedPath.endsWith("control_check/system/") -> respond(
+                """{"status":"pass","response":{"version":"2.3.3","wifi_status":{"name":"Home","signal":"-48","freq":"5220","bit":"433.3"}}}""",
+            )
             else -> respond("""{"status":"pass","response":"ok"}""")
         }
     }
+
+    private var reachability: ReachabilityMonitor? = null
 
     private fun ApplicationTestBuilder.app() = application {
         val devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock)
@@ -68,6 +75,8 @@ class ApplicationTest {
             control = Control(devices, LocalMeural(canvases)),
             nowShowing = NowShowingService(devices, LocalMeural(canvases), cloud.clock),
             library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(canvases), this, cloud.clock),
+            reachability = ReachabilityMonitor(devices, LocalMeural(canvases, connectRetryDelaysMillis = emptyList()), cloud.clock)
+                .also { reachability = it },
         )
     }
 
@@ -307,5 +316,24 @@ class ApplicationTest {
         assertContains(body["items"].toString(), "\"title\":\"The Dance Lesson\"")
         assertEquals(HttpStatusCode.Accepted, client.post("/api/library/refresh").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/library/thumbs/abc").status)
+    }
+
+    @Test
+    fun `diagnostics report each canvas's reachability and Wi-Fi`() = testApplication {
+        app()
+        signIn("secret")
+        startApplication()
+
+        reachability!!.checkAll()
+        val body = Json.parseToJsonElement(client.get("/api/diagnostics").bodyAsText()).jsonObject
+        val canvases = body["canvases"]!!.jsonArray.map { it.jsonObject }
+
+        val reachable = canvases.first { it["localIp"]!!.jsonPrimitive.content == "10.0.0.1" }
+        assertEquals("true", reachable["recent"]!!.jsonArray.single().jsonObject["ok"]!!.jsonPrimitive.content)
+        assertEquals("excellent", reachable["wifi"]!!.jsonObject["quality"]!!.jsonPrimitive.content)
+        assertEquals("5 GHz", reachable["wifi"]!!.jsonObject["band"]!!.jsonPrimitive.content)
+
+        val asleep = canvases.first { it["localIp"]!!.jsonPrimitive.content == "10.0.0.2" }
+        assertEquals("DROPPED", asleep["recent"]!!.jsonArray.single().jsonObject["failure"]!!.jsonPrimitive.content)
     }
 }

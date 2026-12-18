@@ -61,3 +61,10 @@ They need these binaries on your `PATH`:
 brew install --cask kotlin-lsp                               # Kotlin (JetBrains kotlin-lsp)
 npm install -g typescript-language-server typescript         # TypeScript / JavaScript
 ```
+
+## Health
+
+The server checks every canvas over the local network once a minute (a read-only status call) and keeps
+a day's history in memory. The **Health** page shows each canvas's recent checks, response time, Wi-Fi
+signal and when Meural's online service last heard from it, with the likely cause of any drop-outs.
+

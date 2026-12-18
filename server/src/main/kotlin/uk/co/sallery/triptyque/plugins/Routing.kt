@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Library
+import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.NotConnectedException
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.RoomException
@@ -49,6 +50,7 @@ fun Application.configureRouting(
     control: Control,
     nowShowing: NowShowingService,
     library: Library,
+    reachability: ReachabilityMonitor,
 ) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -129,6 +131,8 @@ fun Application.configureRouting(
                 control.swipe(deviceId, direction)
                 call.respond(HttpStatusCode.NoContent)
             }
+
+            get("/diagnostics") { call.respond(reachability.view()) }
 
             route("/library") {
                 get { call.respond(library.view()) }

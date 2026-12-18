@@ -10,6 +10,7 @@ import uk.co.sallery.triptyque.logic.Devices
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
+import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.Rooms
 import uk.co.sallery.triptyque.meural.LocalMeural
 import uk.co.sallery.triptyque.meural.MeuralClient
@@ -34,6 +35,7 @@ fun Application.module() {
 
     val devices = Devices(MeuralClient(meuralConfig), NetgearAuth(meuralConfig), CredentialStore(dataDir))
     val local = LocalMeural()
+    val reachability = ReachabilityMonitor(devices, local).also { it.start(this) }
     triptyque(
         allowedHosts = config.property("triptyque.allowedHosts").getList(),
         devices = devices,
@@ -41,6 +43,7 @@ fun Application.module() {
         control = Control(devices, local),
         nowShowing = NowShowingService(devices, local),
         library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(), scope = this),
+        reachability = reachability,
     )
 }
 
@@ -52,8 +55,9 @@ fun Application.triptyque(
     control: Control,
     nowShowing: NowShowingService,
     library: Library,
+    reachability: ReachabilityMonitor,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing, library)
+    configureRouting(devices, rooms, control, nowShowing, library, reachability)
 }

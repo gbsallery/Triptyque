@@ -46,6 +46,8 @@ data class MeuralFrameStatus(
     val currentItem: Long? = null,
     val currentGallery: Long? = null,
     val sleep: Boolean? = null,
+    /** When Meural's service last heard from the canvas, e.g. "2026-12-18T05:51:54-0500". */
+    val lastSeen: String? = null,
 )
 
 /** An artwork (or photo, or video) in the Meural library. Text fields may contain Markdown. */

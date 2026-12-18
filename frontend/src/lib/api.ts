@@ -60,6 +60,42 @@ export type LibraryView = {
 	items: LibraryItem[];
 };
 
+export type Probe = { at: number; ok: boolean; latencyMs: number | null; failure: string | null };
+export type ProbeStats = {
+	probes: number;
+	successes: number;
+	medianMs: number | null;
+	p95Ms: number | null;
+};
+
+export type CanvasHealth = {
+	id: number;
+	name: string;
+	localIp: string | null;
+	firmware: string | null;
+	/** Most recent first, the last hour. */
+	recent: Probe[];
+	lastHour: ProbeStats;
+	lastDay: ProbeStats;
+	lastSuccessAt: number | null;
+	wifi: {
+		network: string | null;
+		signalDbm: number | null;
+		quality: string | null;
+		band: string | null;
+		linkRateMbps: number | null;
+		reportedAt: number;
+	} | null;
+	cloudLastSeenAt: number | null;
+	verdict: { cause: 'ok' | 'wifi' | 'device' | 'network' | 'cloud' | 'unknown'; summary: string };
+};
+
+export type Diagnostics = {
+	monitoringSince: number;
+	intervalSeconds: number;
+	canvases: CanvasHealth[];
+};
+
 /** Result of a sign-in step: connected, or NETGEAR wants a verification code. */
 export type ConnectResult =
 	| { status: 'connected'; devices: Device[] }
