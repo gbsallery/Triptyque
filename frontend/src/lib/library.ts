@@ -29,3 +29,24 @@ function fold(text: string): string {
 		.replace(/\p{Diacritic}/gu, '')
 		.toLowerCase();
 }
+
+export type CollectionSummary = {
+	name: string;
+	count: number;
+	/** Ids of a few items to preview the collection with. */
+	previews: number[];
+};
+
+/** Each collection with its size and a few items to preview it, in `collectionsOf` order. */
+export function collectionSummaries(items: LibraryItem[], previews = 4): CollectionSummary[] {
+	const byName = new Map<string, CollectionSummary>();
+	for (const item of items) {
+		for (const name of item.collections) {
+			const summary = byName.get(name) ?? { name, count: 0, previews: [] };
+			summary.count++;
+			if (summary.previews.length < previews) summary.previews.push(item.id);
+			byName.set(name, summary);
+		}
+	}
+	return collectionsOf(items).map((name) => byName.get(name)!);
+}

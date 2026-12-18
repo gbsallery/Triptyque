@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryItem } from './api';
-import { collectionsOf, filterLibrary } from './library';
+import { collectionSummaries, collectionsOf, filterLibrary } from './library';
 
 const item = (
 	id: number,
@@ -49,5 +49,26 @@ describe('filterLibrary', () => {
 	it('restricts to a collection', () => {
 		expect(filterLibrary(items, '', 'Holidays').map((i) => i.id)).toEqual([2]);
 		expect(filterLibrary(items, 'degas', 'Holidays')).toEqual([]);
+	});
+});
+
+describe('collectionSummaries', () => {
+	it('counts each collection and picks a few items to preview it', () => {
+		const more = [
+			...items,
+			item(4, 'Beach', null, ['Holidays']),
+			item(5, 'Pier', null, ['Holidays'])
+		];
+
+		expect(collectionSummaries(more, 2)).toEqual([
+			{ name: 'Your uploads', count: 1, previews: [2] },
+			{ name: 'Holidays', count: 3, previews: [2, 4] },
+			{ name: 'Meural Sampler', count: 1, previews: [1] },
+			{ name: 'The Louvre Museum: Curated Picks', count: 1, previews: [3] }
+		]);
+	});
+
+	it('is empty for an empty library', () => {
+		expect(collectionSummaries([])).toEqual([]);
 	});
 });

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import {
 		api,
-		collectionsOf,
+		collectionSummaries,
 		filterLibrary,
 		LibraryItemDialog,
 		MetadataOverview,
@@ -17,7 +18,11 @@
 	// svelte-ignore state_referenced_locally
 	let library = $state<LibraryView>(data.library);
 	let query = $state('');
-	let collection = $state<string | null>(null);
+	/** The collection being browsed (?collection=…), or all items (?all), or neither: the collections. */
+	const collection = $derived(page.url.searchParams.get('collection'));
+	const all = $derived(page.url.searchParams.has('all'));
+	/** Collections come first; searching from there looks through every item. */
+	const showingCollections = $derived(collection == null && !all && query.trim() === '');
 	let error = $state<string | null>(null);
 	let open = $state<LibraryItem | null>(null);
 	let showOverview = $state(false);
@@ -25,7 +30,11 @@
 	const PAGE = 120;
 	let shown = $state(PAGE);
 
-	const collections = $derived(collectionsOf(library.items));
+	const collections = $derived(collectionSummaries(library.items));
+	/** A picture from each of the first few collections, so "All items" looks like the mix it is. */
+	const allPreviews = $derived([...new Set(collections.map((c) => c.previews[0]))].slice(0, 4));
+	const libraryUrl = resolve('/library');
+	const collectionUrl = (name: string) => `${libraryUrl}?collection=${encodeURIComponent(name)}`;
 	const matches = $derived(filterLibrary(library.items, query, collection));
 	const visible = $derived(matches.slice(0, shown));
 	const percent = $derived(
@@ -134,71 +143,91 @@
 {/if}
 
 {#if library.items.length > 0}
-	<div class="mt-6 flex flex-wrap gap-3">
+	<!-- Collection links add a query to the resolved /library path, which resolve() can't express. -->
+	<!-- eslint-disable svelte/no-navigation-without-resolve -->
+	{#if collection != null || all}
+		<nav class="mt-6 text-sm" aria-label="Breadcrumb">
+			<a class="text-gray-600 underline hover:text-gray-900" href={libraryUrl}>Collections</a>
+			<span class="text-gray-400">/</span>
+			<span class="font-medium">{collection ?? 'All items'}</span>
+		</nav>
+	{/if}
+	<div class="mt-4 flex flex-wrap gap-3">
 		<label class="sr-only" for="library-search">Search titles and artists</label>
 		<input
 			id="library-search"
 			type="search"
 			class="min-w-60 flex-1 rounded border border-gray-300 px-3 py-2"
-			placeholder="Search titles and artists"
+			placeholder={collection
+				? `Search ${collection}`
+				: 'Search titles and artists in every collection'}
 			bind:value={query}
 		/>
-		<label class="sr-only" for="library-collection">Collection</label>
-		<select
-			id="library-collection"
-			class="rounded border border-gray-300 px-3 py-2"
-			bind:value={collection}
-		>
-			<option value={null}>All collections ({library.items.length})</option>
-			{#each collections as name (name)}
-				<option value={name}>{name}</option>
-			{/each}
-		</select>
 	</div>
 
-	<p class="mt-3 text-sm text-gray-500">
-		{matches.length}
-		{matches.length === 1 ? 'item' : 'items'}
-	</p>
-
-	<ul class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-		{#each visible as item (item.id)}
-			<li class="min-w-0">
-				<button
-					type="button"
-					class="block w-full text-left"
-					onclick={() => (open = item)}
-					aria-label={`Details of ${item.title ?? 'Untitled'}`}
-				>
-					<div class="relative aspect-square overflow-hidden rounded bg-gray-100">
-						<img
-							src={`/api/library/thumbs/${item.id}`}
-							alt=""
-							loading="lazy"
-							class="h-full w-full object-cover"
-							onerror={(e) => e.currentTarget.classList.add('invisible')}
-						/>
-						{#if item.type === 'video'}
-							<span
-								class="absolute top-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white"
-							>
-								Video
-							</span>
-						{/if}
-					</div>
-					<p class="mt-1.5 truncate text-sm font-medium" title={item.title ?? ''}>
-						{item.title ?? 'Untitled'}
-					</p>
-					<p class="truncate text-xs text-gray-500" title={item.artist ?? ''}>
-						{item.artist ?? '—'}
-					</p>
-				</button>
+	{#if showingCollections}
+		<p class="mt-3 text-sm text-gray-500">
+			{collections.length} collections · {library.items.length} items
+		</p>
+		<ul class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4">
+			<li>
+				{@render collectionCard(
+					'All items',
+					library.items.length,
+					allPreviews,
+					`${libraryUrl}?all`
+				)}
 			</li>
-		{/each}
-	</ul>
-	{#if visible.length < matches.length}
-		<div use:more class="py-8 text-center text-sm text-gray-400">Loading more…</div>
+			{#each collections as c (c.name)}
+				<li>{@render collectionCard(c.name, c.count, c.previews, collectionUrl(c.name))}</li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="mt-3 text-sm text-gray-500">
+			{matches.length}
+			{matches.length === 1 ? 'item' : 'items'}
+		</p>
+
+		<ul class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+			{#each visible as item (item.id)}
+				<li class="min-w-0">
+					<button
+						type="button"
+						class="block w-full text-left"
+						onclick={() => (open = item)}
+						aria-label={`Details of ${item.title ?? 'Untitled'}`}
+					>
+						<div class="relative aspect-square overflow-hidden rounded bg-gray-100">
+							<img
+								src={`/api/library/thumbs/${item.id}`}
+								alt=""
+								loading="lazy"
+								class="h-full w-full object-cover"
+								onerror={(e) => e.currentTarget.classList.add('invisible')}
+							/>
+							{#if item.type === 'video'}
+								<span
+									class="absolute top-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white"
+								>
+									Video
+								</span>
+							{/if}
+						</div>
+						<p class="mt-1.5 truncate text-sm font-medium" title={item.title ?? ''}>
+							{item.title ?? 'Untitled'}
+						</p>
+						<p class="truncate text-xs text-gray-500" title={item.artist ?? ''}>
+							{item.artist ?? '—'}
+						</p>
+					</button>
+				</li>
+			{/each}
+		</ul>
+		{#if visible.length < matches.length}
+			<div use:more class="py-8 text-center text-sm text-gray-400">Loading more…</div>
+		{/if}
 	{/if}
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 {:else if library.status === 'ready'}
 	<p class="mt-6 text-gray-600">Nothing in the library yet.</p>
 {/if}
@@ -206,3 +235,30 @@
 {#if open}
 	<LibraryItemDialog item={open} onclose={() => (open = null)} />
 {/if}
+
+<!-- Collection links are the resolved /library path plus a query; see above. -->
+<!-- eslint-disable svelte/no-navigation-without-resolve -->
+{#snippet collectionCard(name: string, count: number, previews: number[], href: string)}
+	<a class="group block" {href}>
+		<div
+			class="grid aspect-square grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded bg-gray-100 ring-gray-300 group-hover:ring-2"
+		>
+			{#each previews as id (id)}
+				<img
+					src={`/api/library/thumbs/${id}`}
+					alt=""
+					loading="lazy"
+					class={[
+						'h-full w-full object-cover',
+						previews.length === 1 && 'col-span-2 row-span-2',
+						previews.length === 2 && 'row-span-2'
+					]}
+					onerror={(e) => e.currentTarget.classList.add('invisible')}
+				/>
+			{/each}
+		</div>
+		<p class="mt-1.5 truncate text-sm font-medium" title={name}>{name}</p>
+		<p class="text-xs text-gray-500">{count} {count === 1 ? 'item' : 'items'}</p>
+	</a>
+{/snippet}
+<!-- eslint-enable svelte/no-navigation-without-resolve -->
