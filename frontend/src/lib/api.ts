@@ -14,6 +14,8 @@ export type Device = {
 	frameColor?: string | null;
 	/** How the canvas fits images: "contain" letterboxes; crop modes fill the screen. */
 	fillMode?: string | null;
+	/** Letterbox colour as Meural names it, e.g. "black" or "grey". */
+	backgroundColor?: string | null;
 };
 
 /** An artwork in the Meural library, with its background text. */

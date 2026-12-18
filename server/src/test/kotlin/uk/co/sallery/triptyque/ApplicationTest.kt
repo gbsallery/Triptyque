@@ -127,6 +127,7 @@ class ApplicationTest {
         assertEquals("access-1", stored.accessToken)
         assertFalse(stored.toString().contains("secret"))
         assertContains(client.get("/api/devices").bodyAsText(), "\"currentImage\":\"https://img.test/2.jpeg\"")
+        assertContains(client.get("/api/devices").bodyAsText(), "\"backgroundColor\":\"grey\"")
     }
 
     @Test

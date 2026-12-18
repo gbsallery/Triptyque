@@ -30,6 +30,8 @@ data class MeuralDevice(
     val currentImage: String? = null,
     /** How images are fitted to the screen, e.g. "contain" or "auto crop". */
     val fillMode: String? = null,
+    /** Colour around letterboxed images: "black", "grey" or "white" in Meural's app. */
+    val backgroundColor: String? = null,
     val frameModel: MeuralFrameModel? = null,
     val frameStatus: MeuralFrameStatus? = null,
     /** Galleries and albums synced to the canvas. */

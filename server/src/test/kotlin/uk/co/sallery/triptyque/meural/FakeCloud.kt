@@ -161,7 +161,7 @@ class FakeCloud(
         fun device(id: Long, alias: String) =
             """{"id":$id,"alias":"$alias","status":"online","orientation":"vertical","localIp":"10.0.0.$id",""" +
                 """"currentImage":"https://img.test/$id.jpeg","productKey":"MEU$id","galleryIds":[1,2],""" +
-                """"frameModel":{"color":"walnut","sizeInches":"21"},"frameStatus":{"currentItem":${id * 100},"sleep":false}}"""
+                """"backgroundColor":"grey","frameModel":{"color":"walnut","sizeInches":"21"},"frameStatus":{"currentItem":${id * 100},"sleep":false}}"""
 
         fun page(isLast: Boolean, vararg entries: String) = page(isLast, entries.size, *entries)
 

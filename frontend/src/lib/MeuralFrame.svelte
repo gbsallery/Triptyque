@@ -4,11 +4,14 @@
 	equal columns is the same size whichever way round it hangs.
 -->
 <script lang="ts">
+	import { screenColour } from './frame';
+
 	let {
 		orientation,
 		wood = 'walnut',
 		image = null,
 		fillMode = 'contain',
+		background = 'black',
 		alt = ''
 	}: {
 		orientation: string | null;
@@ -16,6 +19,8 @@
 		image?: string | null;
 		/** Meural's fill mode: "contain" letterboxes the image; anything with "crop" fills the screen. */
 		fillMode?: string | null;
+		/** The canvas's letterbox colour as Meural names it: "black", "grey" or "white". */
+		background?: string | null;
 		alt?: string;
 	} = $props();
 
@@ -31,6 +36,7 @@
 	const tones = $derived(WOODS[wood ?? 'walnut'] ?? WOODS.walnut);
 	const portrait = $derived(orientation === 'vertical' || orientation === 'portrait');
 	const crop = $derived(fillMode?.includes('crop') ?? false);
+	const screen = $derived(screenColour(background));
 </script>
 
 <div class="slot">
@@ -43,7 +49,7 @@
 		data-orientation={portrait ? 'portrait' : 'landscape'}
 	>
 		<div class="mount">
-			<div class="screen">
+			<div class="screen" style:--screen={screen} data-background={background ?? 'black'}>
 				{#if image}
 					<img src={image} {alt} class:crop loading="lazy" />
 				{/if}
@@ -100,7 +106,7 @@
 	.screen {
 		height: 100%;
 		overflow: hidden;
-		background: #0b0b0b;
+		background: var(--screen, #0b0b0b);
 		box-shadow: 0 0 0 0.12cqw rgb(0 0 0 / 0.5);
 	}
 

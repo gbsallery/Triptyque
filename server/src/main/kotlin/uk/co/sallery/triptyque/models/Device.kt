@@ -17,6 +17,8 @@ data class Device(
     val frameColor: String? = null,
     /** How the canvas fits images to its screen: "contain" letterboxes, crop modes fill the screen. */
     val fillMode: String? = null,
+    /** The canvas's letterbox colour, as Meural names it, e.g. "black" or "grey". */
+    val backgroundColor: String? = null,
 )
 
 fun MeuralDevice.toDevice() = Device(
@@ -28,6 +30,7 @@ fun MeuralDevice.toDevice() = Device(
     currentImage = currentImage,
     frameColor = frameModel?.color,
     fillMode = fillMode,
+    backgroundColor = backgroundColor,
 )
 
 @Serializable

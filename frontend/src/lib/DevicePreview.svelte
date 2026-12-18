@@ -44,6 +44,7 @@
 			wood={device.frameColor}
 			{image}
 			fillMode={device.fillMode}
+			background={device.backgroundColor}
 			alt={showing?.artwork?.title ?? `Currently showing on ${device.name}`}
 		/>
 		<!-- Match the caption to the frame's width (a portrait frame is 63.425% of the column). -->
