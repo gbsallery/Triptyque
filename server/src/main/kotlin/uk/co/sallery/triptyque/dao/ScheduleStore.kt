@@ -30,6 +30,8 @@ data class ScheduleRun(
     val lastChangeAt: Long? = null,
     /** Each canvas's own settings from before the schedule took it over. */
     val originals: Map<Long, JsonObject> = emptyMap(),
+    /** Canvases whose settings the schedule has changed (and must put back). */
+    val held: List<Long> = emptyList(),
     /** Each canvas's orientation ("horizontal" or "vertical"), as Meural reported it. */
     val orientations: Map<Long, String> = emptyMap(),
 )

@@ -4,7 +4,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -100,6 +102,7 @@ class MeuralClient(
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true })
         }
+        install(HttpTimeout)
         expectSuccess = false
     }
 
@@ -112,7 +115,7 @@ class MeuralClient(
         while (true) {
             val response = authorisedGet("/user/devices", accessToken, mapOf("count" to PAGE_SIZE, "page" to page))
             if (!response.status.isSuccess()) {
-                throw MeuralException("Meural list devices failed: ${response.status} ${response.bodyAsText().take(200)}")
+                throw MeuralException("Meural list devices failed: ${response.status} ${response.detail()}")
             }
             val body = response.body<Page<MeuralDevice>>()
             devices += body.data
@@ -128,7 +131,7 @@ class MeuralClient(
         val response = authorisedGet("/items/$id", accessToken)
         if (response.status == HttpStatusCode.NotFound) throw MeuralException("Meural has no item $id")
         if (!response.status.isSuccess()) {
-            throw MeuralException("Meural item $id failed: ${response.status} ${response.bodyAsText().take(200)}")
+            throw MeuralException("Meural item $id failed: ${response.status} ${response.detail()}")
         }
         return response.body<Single<JsonObject>>().data
     }
@@ -153,20 +156,23 @@ class MeuralClient(
 
     /** Puts an item up on a canvas (Meural shows it for the canvas's preview duration). */
     suspend fun showItem(accessToken: String, deviceId: Long, itemId: Long) {
-        val response = authorised(HttpMethod.Post, "/devices/$deviceId/items/$itemId", accessToken)
+        val response = authorised(HttpMethod.Post, "/devices/$deviceId/items/$itemId", accessToken) {
+            timeout { requestTimeoutMillis = CANVAS_TIMEOUT_MILLIS }
+        }
         if (!response.status.isSuccess()) {
-            throw MeuralException("Meural couldn't show item $itemId on canvas $deviceId: ${response.status} ${response.bodyAsText().take(200)}")
+            throw MeuralException("Meural couldn't show item $itemId on canvas $deviceId: ${response.status} ${response.detail()}")
         }
     }
 
     /** Changes some of a canvas's settings, e.g. `{"previewDuration": 3600}`. */
     suspend fun updateDevice(accessToken: String, deviceId: Long, settings: JsonObject) {
         val response = authorised(HttpMethod.Put, "/devices/$deviceId", accessToken) {
+            timeout { requestTimeoutMillis = CANVAS_TIMEOUT_MILLIS }
             contentType(ContentType.Application.Json)
             setBody(settings)
         }
         if (!response.status.isSuccess()) {
-            throw MeuralException("Meural couldn't change canvas $deviceId's settings: ${response.status} ${response.bodyAsText().take(200)}")
+            throw MeuralException("Meural couldn't change canvas $deviceId's settings: ${response.status} ${response.detail()}")
         }
     }
 
@@ -210,7 +216,7 @@ class MeuralClient(
     private suspend inline fun <reified T> listPage(accessToken: String, path: String, page: Int, pageSize: Int): Page<T> {
         val response = authorisedGet(path, accessToken, mapOf("count" to pageSize, "page" to page))
         if (!response.status.isSuccess()) {
-            throw MeuralException("Meural $path failed: ${response.status} ${response.bodyAsText().take(200)}")
+            throw MeuralException("Meural $path failed: ${response.status} ${response.detail()}")
         }
         return response.body<Page<T>>()
     }
@@ -240,6 +246,9 @@ class MeuralClient(
 
     private companion object {
         const val PAGE_SIZE = 100
+
+        /** Meural answers commands to a canvas only once the canvas has acted on them, which can take a while. */
+        const val CANVAS_TIMEOUT_MILLIS = 90_000L
     }
 }
 
@@ -247,3 +256,7 @@ private val lenient = Json { ignoreUnknownKeys = true }
 
 /** The fields of a Meural item this app uses. */
 fun JsonObject.toMeuralItem(): MeuralItem = lenient.decodeFromJsonElement(MeuralItem.serializer(), this)
+
+/** Meural's explanation of a failure, if it gave one: its proxies answer timeouts with whole HTML pages. */
+private suspend fun HttpResponse.detail(): String =
+    bodyAsText().trim().takeUnless { it.startsWith("<") }?.take(200).orEmpty()

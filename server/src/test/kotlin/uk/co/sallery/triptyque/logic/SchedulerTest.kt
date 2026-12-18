@@ -29,6 +29,9 @@ class SchedulerTest {
 
     private class FakeFrames(private val orientations: Map<Long, String>) : Frames {
         val shown = mutableListOf<Pair<Long, Long>>()
+
+        /** Canvases whose commands fail, as a slow or unreachable canvas's do. */
+        val failing = mutableSetOf<Long>()
         val settings = orientations.keys.associateWith {
             mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
                 "previewDuration" to JsonPrimitive(60),
@@ -39,6 +42,7 @@ class SchedulerTest {
         }
 
         override suspend fun show(deviceId: Long, itemId: Long) {
+            if (deviceId in failing) throw IllegalStateException("Request timeout has expired")
             shown += deviceId to itemId
         }
 
@@ -255,5 +259,58 @@ class SchedulerTest {
         assertFailsWith<ScheduleException> { scheduler.update(roomId, update(collections = emptyList())) }
         assertFailsWith<ScheduleException> { scheduler.update(roomId, update().copy(intervalMinutes = 0)) }
         assertFailsWith<RoomException> { scheduler.update("nope", update()) }
+    }
+
+    @Test
+    fun `a canvas that fails doesn't hold up the others, and is tried again next time`() = runTest {
+        val roomId = room(1, 2, 3)
+        frames.failing += 2
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+
+        scheduler.tick()
+
+        assertEquals(setOf(1L, 3L), frames.shown.map { it.first }.toSet())
+        val view = scheduler.view(roomId)
+        assertEquals(listOf(1L, 3L), view.displays.map { it.deviceId }.sorted())
+        assertTrue(view.error!!.contains("Canvas 2"))
+
+        frames.failing.clear()
+        clock.seconds += 10
+        scheduler.tick()
+
+        assertEquals(listOf(2L), frames.shown.drop(2).map { it.first }, "only the missing canvas is sent anything")
+        assertEquals(null, scheduler.view(roomId).error)
+    }
+
+    @Test
+    fun `a canvas's own settings are kept even when the first pass fails`() = runTest {
+        val roomId = room(1)
+        frames.failing += 1
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        repeat(3) {
+            scheduler.tick()
+            clock.seconds += 10
+        }
+
+        scheduler.update(roomId, update(enabled = false))
+
+        assertEquals(JsonPrimitive(60), frames.settings[1]!!["previewDuration"])
+        assertEquals(JsonPrimitive(true), frames.settings[1]!!["galleryRotation"])
+    }
+
+    @Test
+    fun `a canvas already set as a schedule sets it gets Meural's usual settings back`() = runTest {
+        val roomId = room(1)
+        frames.settings[1]!!.putAll(Scheduler.HOLD)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+
+        scheduler.update(roomId, update(enabled = false))
+
+        assertEquals("60", frames.settings[1]!!["previewDuration"].toString())
+        assertEquals(JsonPrimitive(true), frames.settings[1]!!["schedulerEnabled"])
     }
 }

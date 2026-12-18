@@ -2,6 +2,9 @@ package uk.co.sallery.triptyque.logic
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -138,76 +141,132 @@ class Scheduler(
         val known = rooms.list().associateBy { it.id }
         for (schedule in file.schedules.filter { it.enabled }) {
             val room = known[schedule.roomId] ?: continue
+            val problems = mutableListOf<String>()
             try {
-                val run = step(schedule, room, runOf(room.id) ?: ScheduleRun(room.id), now)
-                save(file.schedules, run, room.id)
-                errors -= room.id
+                step(schedule, room, now, problems)
             } catch (e: Exception) {
                 log.warn("Schedule for {} failed", room.name, e)
-                errors[room.id] = e.message ?: e::class.simpleName ?: "Unknown error"
+                problems += e.message ?: e::class.simpleName ?: "Unknown error"
             }
+            if (problems.isEmpty()) errors -= room.id else errors[room.id] = problems.joinToString("; ")
         }
     }
 
-    private suspend fun step(schedule: Schedule, room: Room, start: ScheduleRun, now: Long): ScheduleRun {
-        var run = start
+    /**
+     * One pass of a room's schedule. Progress is saved as it goes, so a canvas that fails (and is tried again
+     * next time) never loses what happened on the others, nor the settings to put back.
+     */
+    private suspend fun step(schedule: Schedule, room: Room, now: Long, problems: MutableList<String>) {
+        var run = runOf(room.id) ?: ScheduleRun(room.id)
+        fun keep(updated: ScheduleRun) {
+            run = updated
+            save(file.schedules, run, room.id)
+        }
+        suspend fun attempt(deviceId: Long, what: String, action: suspend () -> Unit): Boolean = try {
+            action()
+            true
+        } catch (e: Exception) {
+            log.warn("Schedule for {}: couldn't {} on canvas {}", room.name, what, deviceId, e)
+            problems += "Canvas $deviceId: ${e.message ?: e::class.simpleName}"
+            false
+        }
+
         val gone = run.originals.keys - room.deviceIds.toSet()
         if (gone.isNotEmpty()) {
             restore(run, gone)
-            run = run.copy(
-                originals = run.originals - gone,
-                orientations = run.orientations - gone,
-                displays = run.displays.filter { it.deviceId !in gone },
-            )
-        }
-        for (deviceId in room.deviceIds.filter { it !in run.originals }) {
-            val settings = frames.settings(deviceId)
-            frames.update(deviceId, HOLD)
-            run = run.copy(
-                originals = run.originals + (deviceId to JsonObject(settings.filterKeys { it in HOLD })),
-                orientations = run.orientations + (deviceId to (settings.text("orientation") ?: "horizontal")),
+            keep(
+                run.copy(
+                    originals = run.originals - gone,
+                    orientations = run.orientations - gone,
+                    held = run.held - gone,
+                    displays = run.displays.filter { it.deviceId !in gone },
+                ),
             )
         }
 
+        // Take each canvas over: note its own settings (saved before anything changes), then apply HOLD.
+        for (deviceId in room.deviceIds.filter { it !in run.held }) {
+            if (deviceId !in run.originals) {
+                var settings: JsonObject? = null
+                if (!attempt(deviceId, "read the settings") { settings = frames.settings(deviceId) }) continue
+                val own = JsonObject(settings!!.filterKeys { it in HOLD })
+                // Already set as a schedule sets them, so the canvas's own settings were lost: assume Meural's usual ones.
+                val original = if (sameSettings(own, HOLD)) USUAL else own
+                keep(
+                    run.copy(
+                        originals = run.originals + (deviceId to original),
+                        orientations = run.orientations + (deviceId to (settings!!.text("orientation") ?: "horizontal")),
+                    ),
+                )
+            }
+            if (attempt(deviceId, "change the settings") { frames.update(deviceId, HOLD) }) keep(run.copy(held = run.held + deviceId))
+        }
+
+        val ready = room.deviceIds.filter { it in run.held }
         val showing = run.displays.associateBy { it.deviceId }
         val targets: List<Long> = when {
-            filled.add(room.id) -> room.deviceIds
-            room.deviceIds.any { it !in showing } -> room.deviceIds.filter { it !in showing }
+            ready.isEmpty() -> emptyList()
+            filled.add(room.id) -> ready
+            ready.any { it !in showing } -> ready.filter { it !in showing }
             now - (run.lastChangeAt ?: 0) < schedule.intervalMinutes * 60L -> emptyList()
             else -> when (schedule.mode) {
-                RefreshMode.ALL -> room.deviceIds
-                RefreshMode.ONE_AT_RANDOM -> listOf(room.deviceIds.random(random))
-                RefreshMode.OLDEST -> listOf(room.deviceIds.minBy { showing[it]?.since ?: 0 })
+                RefreshMode.ALL -> ready
+                RefreshMode.ONE_AT_RANDOM -> listOf(ready.random(random))
+                RefreshMode.OLDEST -> listOf(ready.minBy { showing[it]?.since ?: 0 })
             }
         }
 
+        // Pick for every target first, then send them all at once: Meural takes a while over each.
+        val picks = mutableListOf<Pair<Long, LibraryItem>>()
+        var planned = run
         for (deviceId in targets) {
-            val onOthers = run.displays.filter { it.deviceId != deviceId }.map { it.itemId }.toSet()
-            val (item, next) = pick(schedule, run, run.orientations[deviceId], onOthers) ?: break
-            frames.show(deviceId, item.id)
-            run = next.copy(
-                shown = next.shown + item.id,
-                displays = next.displays.filter { it.deviceId != deviceId } + DisplayState(deviceId, item.id, now, now),
-                lastChangeAt = now,
+            val elsewhere = planned.displays.filter { it.deviceId != deviceId }.map { it.itemId } + picks.map { it.second.id }
+            val (item, next) = pick(schedule, planned, run.orientations[deviceId], elsewhere.toSet()) ?: break
+            picks += deviceId to item
+            planned = next.copy(shown = next.shown + item.id)
+        }
+        val sent = coroutineScope {
+            picks.map { (deviceId, item) -> async { (deviceId to item).takeIf { attempt(deviceId, "show item ${item.id}") { frames.show(deviceId, item.id) } } } }
+                .awaitAll()
+                .filterNotNull()
+        }
+        if (sent.isNotEmpty()) {
+            val sentIds = sent.map { it.first }.toSet()
+            val notSent = picks.filter { it.first !in sentIds }.map { it.second.id }.toSet()
+            keep(
+                planned.copy(
+                    shown = planned.shown.filter { it !in notSent || it in run.shown },
+                    displays = planned.displays.filter { it.deviceId !in sentIds } +
+                        sent.map { (deviceId, item) -> DisplayState(deviceId, item.id, now, now) },
+                    lastChangeAt = now,
+                ),
             )
         }
 
-        run = run.copy(
-            displays = run.displays.map { display ->
-                var updated = display
-                if (now - display.sentAt >= RESEND_AFTER_SECONDS) {
-                    frames.show(display.deviceId, display.itemId)
-                    updated = updated.copy(sentAt = now)
-                }
-                if (!display.counted && now - display.since >= COUNT_AFTER_SECONDS) {
-                    count(display.itemId, now)
-                    updated = updated.copy(counted = true)
-                }
-                updated
-            },
+        val resent = coroutineScope {
+            run.displays.filter { now - it.sentAt >= RESEND_AFTER_SECONDS }
+                .map { display -> async { display.deviceId.takeIf { attempt(it, "re-send item ${display.itemId}") { frames.show(it, display.itemId) } } } }
+                .awaitAll()
+                .filterNotNull()
+                .toSet()
+        }
+        keep(
+            run.copy(
+                displays = run.displays.map { display ->
+                    var updated = display
+                    if (display.deviceId in resent) updated = updated.copy(sentAt = now)
+                    if (!display.counted && now - display.since >= COUNT_AFTER_SECONDS) {
+                        count(display.itemId, now)
+                        updated = updated.copy(counted = true)
+                    }
+                    updated
+                },
+            ),
         )
-        return run
     }
+
+    private fun sameSettings(a: JsonObject, b: JsonObject) =
+        a.keys == b.keys && a.all { (key, value) -> (value as? JsonPrimitive)?.contentOrNull == (b[key] as? JsonPrimitive)?.contentOrNull }
 
     /**
      * The next item for a canvas, and the run moved on to its collection: unseen items of the current collection
@@ -297,6 +356,15 @@ class Scheduler(
 
         /** Items are re-sent this long after they were last sent, so the preview never runs out. */
         const val RESEND_AFTER_SECONDS = HOLD_SECONDS - 300
+
+        /** Meural's usual settings, put back on a canvas whose own settings were lost. */
+        val USUAL: JsonObject = JsonObject(
+            mapOf<String, JsonElement>(
+                "previewDuration" to JsonPrimitive(60),
+                "galleryRotation" to JsonPrimitive(true),
+                "schedulerEnabled" to JsonPrimitive(true),
+            ),
+        )
 
         /** The canvas settings a schedule takes over, and what it sets them to. */
         val HOLD: JsonObject = JsonObject(
