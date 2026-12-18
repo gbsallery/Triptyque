@@ -196,8 +196,10 @@ fun Application.configureRouting(
                     val offset = call.request.queryParameters["offset"]?.toIntOrNull() ?: 0
                     call.respond(photoprism.album(call.parameters["uid"]!!, offset))
                 }
-                get("/thumbs/{hash}") { call.respondJpeg(photoprism.thumbnail(call.parameters["hash"]!!)) }
-                get("/covers/{uid}") { call.respondJpeg(photoprism.cover(call.parameters["uid"]!!)) }
+                // Uncropped thumbnails. (Square crops were served as /thumbs and /covers, which browsers may still
+                // hold for a week: new paths make sure they fetch these.)
+                get("/previews/{hash}") { call.respondJpeg(photoprism.thumbnail(call.parameters["hash"]!!)) }
+                get("/cover-previews/{uid}") { call.respondJpeg(photoprism.cover(call.parameters["uid"]!!)) }
             }
 
             get("/sd-cards") { call.respond(control.sdCards()) }

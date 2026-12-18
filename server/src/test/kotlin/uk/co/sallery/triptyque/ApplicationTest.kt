@@ -476,8 +476,8 @@ class ApplicationTest {
 
         assertContains(client.get("/api/photoprism/collections").bodyAsText(), "Yorkshire")
         assertContains(client.get("/api/photoprism/albums/aaaaaaaa01").bodyAsText(), "Photo 3")
-        assertEquals(HttpStatusCode.OK, client.get("/api/photoprism/thumbs/feed0001").status)
-        assertEquals(HttpStatusCode.NotFound, client.get("/api/photoprism/thumbs/feed0099").status)
+        assertEquals(HttpStatusCode.OK, client.get("/api/photoprism/previews/feed0001").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/photoprism/previews/feed0099").status)
     }
 
     @Test

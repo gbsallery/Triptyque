@@ -61,9 +61,9 @@ class PhotoprismClient(engine: HttpClientEngine = CIO.create()) {
             mapOf("count" to count, "offset" to offset, "s" to albumUid, "merged" to true, "order" to "oldest"),
         ).body()
 
-    /** A 500-pixel square thumbnail, or null if Photoprism has none. */
+    /** A thumbnail up to 720 pixels on its longer side, in its own shape (not cropped), or null if Photoprism has none. */
     suspend fun thumbnail(baseUrl: String, token: String, hash: String, previewToken: String): ByteArray? {
-        val response = http.get(baseUrl.trimEnd('/') + "/api/v1/t/$hash/$previewToken/tile_500") {
+        val response = http.get(baseUrl.trimEnd('/') + "/api/v1/t/$hash/$previewToken/fit_720") {
             header(HttpHeaders.Authorization, "Bearer $token")
         }
         return if (response.status.isSuccess()) response.readRawBytes() else null

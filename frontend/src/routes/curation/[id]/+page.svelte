@@ -225,7 +225,7 @@
 								src={`/api/${item.thumb}`}
 								alt=""
 								loading="lazy"
-								class={`aspect-square w-full rounded bg-gray-100 object-cover ${out ? 'opacity-30 grayscale' : ''}`}
+								class={`aspect-square w-full rounded bg-gray-100 object-contain ${out ? 'opacity-30 grayscale' : ''}`}
 								onerror={(e) => e.currentTarget.classList.add('invisible')}
 							/>
 						{:else}

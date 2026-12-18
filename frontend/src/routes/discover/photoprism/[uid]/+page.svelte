@@ -60,10 +60,10 @@
 			<div class="relative aspect-square overflow-hidden rounded bg-gray-100">
 				{#if photo.hash}
 					<img
-						src={`/api/photoprism/thumbs/${photo.hash}`}
+						src={`/api/photoprism/previews/${photo.hash}`}
 						alt=""
 						loading="lazy"
-						class="h-full w-full object-cover"
+						class="h-full w-full object-contain"
 						onerror={(e) => e.currentTarget.classList.add('invisible')}
 					/>
 				{/if}

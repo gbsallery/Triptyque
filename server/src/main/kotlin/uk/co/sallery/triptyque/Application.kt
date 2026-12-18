@@ -136,7 +136,7 @@ private fun curationSources(library: Library, discover: Discover, devices: Devic
                     photo.width < photo.height -> "portrait"
                     else -> "square"
                 },
-                thumb = photo.hash?.let { "photoprism/thumbs/$it" },
+                thumb = photo.hash?.let { "photoprism/previews/$it" },
                 source = "",
             )
         }

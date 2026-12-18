@@ -80,7 +80,7 @@
 				src={`/api/discover/covers/${playlist.id}`}
 				alt=""
 				loading="lazy"
-				class="h-full w-full object-cover"
+				class="h-full w-full object-contain"
 				onerror={(e) => e.currentTarget.classList.add('invisible')}
 			/>
 			{#if playlist.premium}

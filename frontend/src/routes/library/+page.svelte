@@ -251,7 +251,7 @@
 								src={`/api/library/thumbs/${item.id}`}
 								alt=""
 								loading="lazy"
-								class="h-full w-full object-cover"
+								class="h-full w-full object-contain"
 								onerror={(e) => e.currentTarget.classList.add('invisible')}
 							/>
 							{#if item.type === 'video'}
@@ -298,7 +298,7 @@
 					alt=""
 					loading="lazy"
 					class={[
-						'h-full w-full object-cover',
+						'h-full w-full object-contain',
 						previews.length === 1 && 'col-span-2 row-span-2',
 						previews.length === 2 && 'row-span-2'
 					]}

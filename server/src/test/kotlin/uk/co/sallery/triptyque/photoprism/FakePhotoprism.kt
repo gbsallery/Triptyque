@@ -53,7 +53,7 @@ class FakePhotoprism {
                 respond("[${photos.joinToString(",")}]", HttpStatusCode.OK, json)
             }
             path.startsWith("/api/v1/t/") -> {
-                if (path == "/api/v1/t/feed0001/pt0k/tile_500") respond(byteArrayOf(1, 2, 3), HttpStatusCode.OK)
+                if (path == "/api/v1/t/feed0001/pt0k/fit_720") respond(byteArrayOf(1, 2, 3), HttpStatusCode.OK)
                 else respond("", HttpStatusCode.NotFound)
             }
             else -> respond("", HttpStatusCode.NotFound)

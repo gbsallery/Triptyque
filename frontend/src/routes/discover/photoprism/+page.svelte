@@ -73,10 +73,10 @@
 							class="aspect-square overflow-hidden rounded bg-gray-100 ring-gray-300 group-hover:ring-2"
 						>
 							<img
-								src={`/api/photoprism/covers/${album.uid}`}
+								src={`/api/photoprism/cover-previews/${album.uid}`}
 								alt=""
 								loading="lazy"
-								class="h-full w-full object-cover"
+								class="h-full w-full object-contain"
 								onerror={(e) => e.currentTarget.classList.add('invisible')}
 							/>
 						</div>

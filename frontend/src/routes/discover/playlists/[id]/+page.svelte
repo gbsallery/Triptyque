@@ -20,7 +20,7 @@
 	<img
 		src={`/api/discover/covers/${playlist.id}`}
 		alt=""
-		class="aspect-[4/3] w-full max-w-xs shrink-0 rounded bg-gray-100 object-cover"
+		class="aspect-[4/3] w-full max-w-xs shrink-0 rounded bg-gray-100 object-contain"
 		onerror={(e) => e.currentTarget.classList.add('invisible')}
 	/>
 	<div class="min-w-0">
@@ -79,7 +79,7 @@
 					src={`/api/discover/thumbs/${item.id}`}
 					alt=""
 					loading="lazy"
-					class="h-full w-full object-cover"
+					class="h-full w-full object-contain"
 					onerror={(e) => e.currentTarget.classList.add('invisible')}
 				/>
 			</div>

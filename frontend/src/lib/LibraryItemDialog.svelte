@@ -43,7 +43,7 @@
 			<img
 				src={`/api/library/thumbs/${item.id}`}
 				alt=""
-				class="h-20 w-20 shrink-0 rounded bg-gray-100 object-cover"
+				class="h-20 w-20 shrink-0 rounded bg-gray-100 object-contain"
 			/>
 			<div class="min-w-0 flex-1">
 				<h2 id="library-item-title" class="text-lg font-semibold">{item.title ?? 'Untitled'}</h2>
