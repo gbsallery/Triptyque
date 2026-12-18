@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import {
+		CurateToggle,
 		DiscoverTabs,
 		api,
 		playlistsById,
@@ -101,7 +102,12 @@
 {#snippet grid(list: Playlist[])}
 	<ul class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 		{#each list as playlist (playlist.id)}
-			<li>{@render card(playlist)}</li>
+			<li>
+				{@render card(playlist)}
+				<CurateToggle
+					source={{ kind: 'meural-playlist', ref: String(playlist.id), title: playlist.name }}
+				/>
+			</li>
 		{/each}
 	</ul>
 {/snippet}

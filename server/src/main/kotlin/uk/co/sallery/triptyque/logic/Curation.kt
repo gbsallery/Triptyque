@@ -91,6 +91,29 @@ class Curation(
         update { collections -> collections.filter { it.id != id } to Unit }
     }
 
+    /** The collection holding [source] and nothing else: what ticking a playlist, album or library collection makes. */
+    fun curatedOnly(source: CurationSource): TriptyqueCollection? =
+        file.collections.firstOrNull { holdsOnly(it, source) }
+
+    /** Ticks [source]: gives it a collection of its own, named after it (or returns the one it has). */
+    suspend fun curate(source: CurationSource): TriptyqueCollection {
+        validSource(source)
+        curatedOnly(source)?.let { return it }
+        val created = update { collections ->
+            collections.firstOrNull { holdsOnly(it, source) }?.let { return@update collections to it }
+            val name = uniqueName(source.title.trim().take(80))
+            val made = TriptyqueCollection(UUID.randomUUID().toString(), name, listOf(source))
+            (collections + made) to made
+        }
+        if (source.kind != SourceKind.LIBRARY_COLLECTION) resolveInBackground(source)
+        return created
+    }
+
+    /** Unticks [source]: removes its own collection (refused, as [delete] is, while a schedule plays it). */
+    suspend fun uncurate(source: CurationSource) {
+        curatedOnly(source)?.let { delete(it.id) }
+    }
+
     /** Adds a source, reading it now when [wait] (the person adding it is waiting to see its items), else in the background. */
     suspend fun addSource(id: String, source: CurationSource, wait: Boolean = false): TriptyqueCollection {
         validSource(source)
@@ -261,6 +284,9 @@ class Curation(
         val taken = file.collections.map { it.name.lowercase() }.toSet()
         return generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name ($it)" }.first { it.lowercase() !in taken }
     }
+
+    private fun holdsOnly(c: TriptyqueCollection, source: CurationSource) =
+        c.sources.singleOrNull()?.let { it.kind == source.kind && it.ref == source.ref } == true
 
     private fun librarySource(name: String) = CurationSource(SourceKind.LIBRARY_COLLECTION, name, name)
 

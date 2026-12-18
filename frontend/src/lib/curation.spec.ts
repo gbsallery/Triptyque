@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CuratedItem } from './api';
-import { filterItems, sameSource, sourceKind } from './curation';
+import { curatedOnly, filterItems, sameSource, sourceKind } from './curation';
 
 const item = (key: string): CuratedItem => ({
 	key,
@@ -32,4 +32,23 @@ describe('sources', () => {
 				{ kind: 'meural-item', ref: '1', title: 'B' }
 			)
 		).toBe(true));
+});
+
+describe('curatedOnly', () => {
+	const album = { kind: 'photoprism-album', ref: 'abc12345', title: 'Morocco' } as const;
+	const other = { kind: 'meural-playlist', ref: '7', title: 'Hopper' } as const;
+	const collection = (id: string, sources: (typeof album | typeof other)[]) => ({
+		id,
+		name: id,
+		sources: [...sources],
+		excluded: []
+	});
+
+	it('finds the collection holding just that source, not one mixing it with others', () => {
+		const mixed = collection('mixed', [album, other]);
+		const own = collection('own', [album]);
+		expect(curatedOnly([mixed], album)).toBeUndefined();
+		expect(curatedOnly([mixed, own], album)).toBe(own);
+		expect(curatedOnly([own], other)).toBeUndefined();
+	});
 });

@@ -5,6 +5,7 @@
 		api,
 		ANY_SHAPE,
 		CropPreview,
+		CurateToggle,
 		collectionSummaries,
 		filterByShape,
 		filterLibrary,
@@ -215,7 +216,10 @@
 				{@render collectionCard('All items', shaped.length, allPreviews, `${libraryUrl}?all`)}
 			</li>
 			{#each collections as c (c.name)}
-				<li>{@render collectionCard(c.name, c.count, c.previews, collectionUrl(c.name))}</li>
+				<li>
+					{@render collectionCard(c.name, c.count, c.previews, collectionUrl(c.name))}
+					<CurateToggle source={{ kind: 'library-collection', ref: c.name, title: c.name }} />
+				</li>
 			{/each}
 			{#if shape.kind !== 'still'}
 				<li>

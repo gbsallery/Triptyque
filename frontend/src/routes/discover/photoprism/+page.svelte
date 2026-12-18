@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { DiscoverTabs } from '#lib';
+	import { CurateToggle, DiscoverTabs } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -85,6 +85,7 @@
 							<p class="text-xs text-gray-500">{album.photoCount} items</p>
 						{/if}
 					</a>
+					<CurateToggle source={{ kind: 'photoprism-album', ref: album.uid, title: album.title }} />
 				</li>
 			{/each}
 		</ul>

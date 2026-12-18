@@ -1,4 +1,4 @@
-import type { CuratedItem, CurationSource, SourceKind } from './api';
+import type { CuratedItem, CurationSource, SourceKind, TriptyqueCollection } from './api';
 
 const KINDS: Record<SourceKind, string> = {
 	'library-collection': 'Library collection',
@@ -28,4 +28,12 @@ export function filterItems(
 	if (filter === 'all') return items;
 	const out = new Set(excluded);
 	return items.filter((item) => out.has(item.key) === (filter === 'out'));
+}
+
+/** The collection that holds [source] and nothing else: the one its Curate checkbox stands for. */
+export function curatedOnly(
+	collections: TriptyqueCollection[],
+	source: CurationSource
+): TriptyqueCollection | undefined {
+	return collections.find((c) => c.sources.length === 1 && sameSource(c.sources[0], source));
 }

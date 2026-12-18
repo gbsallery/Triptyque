@@ -519,6 +519,14 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.OK, client.get("/api/curation/$id").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/curation/nope").status)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/curation/$id").status)
+
+        val album = """{"kind":"photoprism-album","ref":"abcdefgh02","title":"Morocco"}"""
+        val ticked = postJson("/api/curation/curated", album)
+        assertEquals(HttpStatusCode.OK, ticked.status)
+        assertContains(ticked.bodyAsText(), "\"name\":\"Morocco\"")
+        assertContains(client.get("/api/curation").bodyAsText(), "Morocco")
+        assertEquals(HttpStatusCode.NoContent, postJson("/api/curation/curated/remove", album).status)
+        assertTrue("Morocco" !in client.get("/api/curation").bodyAsText())
     }
 
     @Test

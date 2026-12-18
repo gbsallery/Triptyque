@@ -170,4 +170,27 @@ class CurationTest {
 
         assertEquals(1, restarted.collections().single().playableCount)
     }
+
+    @Test
+    fun `ticking a source gives it a collection of its own, once, and unticking takes it away unless scheduled`() = runTest {
+        val curation = curation()
+        curation.create("Hopper")
+        val mixed = curation.create("Mixed")
+        curation.addSource(mixed.id, playlist)
+        curation.addSource(mixed.id, holidays)
+
+        assertEquals(null, curation.curatedOnly(playlist), "a collection holding more than the playlist doesn't count")
+        val own = curation.curate(playlist)
+        assertEquals("Hopper (2)", own.name, "named after the playlist, without clashing")
+        assertEquals(listOf(playlist), own.sources)
+        assertEquals(own, curation.curate(playlist), "ticked twice, still one collection")
+        assertEquals(own.id, curation.curatedOnly(playlist)?.id)
+
+        rooms = listOf("Dining Room")
+        assertFailsWith<CurationException> { curation.uncurate(playlist) }
+        rooms = emptyList()
+        curation.uncurate(playlist)
+        assertEquals(null, curation.curatedOnly(playlist))
+        assertEquals(listOf("Hopper", "Mixed"), curation.collections().map { it.collection.name }, "the others stay")
+    }
 }

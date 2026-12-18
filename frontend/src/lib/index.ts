@@ -19,3 +19,5 @@ export * from './curation';
 export * from './crop';
 export { default as CropPreview } from './CropPreview.svelte';
 export { default as AddToCollection } from './AddToCollection.svelte';
+export { default as CurateToggle } from './CurateToggle.svelte';
+export { curated } from './curated.svelte';

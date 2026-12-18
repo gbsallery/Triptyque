@@ -241,6 +241,12 @@ fun Application.configureRouting(
                 post {
                     call.respond(HttpStatusCode.Created, curation.create(call.receive<NewCollection>().name))
                 }
+                // Ticking a playlist, Photoprism album or library collection gives it a collection of its own.
+                post("/curated") { call.respond(curation.curate(call.receive<CurationSource>())) }
+                post("/curated/remove") {
+                    curation.uncurate(call.receive<CurationSource>())
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 route("/{id}") {
                     get { call.respond(curation.items(call.parameters["id"]!!)) }
                     patch { call.respond(curation.rename(call.parameters["id"]!!, call.receive<NewCollection>().name)) }
