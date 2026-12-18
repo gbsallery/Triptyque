@@ -71,5 +71,9 @@ data class CollectionItems(val collection: TriptyqueCollection, val items: List<
 @Serializable
 data class NewCollection(val name: String)
 
+/** How much of the Meural account's upload storage is used, in megabytes. */
+@Serializable
+data class MeuralStorage(val usedMb: Long, val totalMb: Long)
+
 @Serializable
 data class Exclusion(val key: String, val excluded: Boolean)

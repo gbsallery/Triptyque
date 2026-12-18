@@ -151,4 +151,23 @@ class CurationTest {
         assertEquals(1, curation.collections().single().playableCount)
         assertEquals(null, curation.photo(42))
     }
+
+    @Test
+    fun `Photoprism photos read before upload details were kept are read again`() = runTest {
+        val old = CurationSources({ library }, { emptyList() }, { error("unused") }) { uid ->
+            listOf(CuratedItem("photoprism:${uid}p1", "Snap", thumb = "photoprism/previews/feed0001", source = ""))
+        }
+        val first = Curation(CurationStore(dir), old)
+        val mine = first.create("Photos")
+        first.addSource(mine.id, photos, wait = true)
+        assertEquals(0, first.collections().single().playableCount)
+
+        val now = CurationSources({ library }, { emptyList() }, { error("unused") }) { uid ->
+            listOf(CuratedItem("photoprism:${uid}p1", "Snap", thumb = "photoprism/previews/feed0001", source = "", photoHash = "feed0001"))
+        }
+        val restarted = Curation(CurationStore(dir), now)
+        restarted.refresh(stale = true)
+
+        assertEquals(1, restarted.collections().single().playableCount)
+    }
 }

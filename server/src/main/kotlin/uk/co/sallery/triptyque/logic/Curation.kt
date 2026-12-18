@@ -166,7 +166,7 @@ class Curation(
         for (source in all) {
             if (source.kind == SourceKind.LIBRARY_COLLECTION) continue // always read live from the Library
             val known = resolved.sources[keyOf(source)]
-            if (stale && known != null && now - known.fetchedAt < MAX_AGE.seconds) continue
+            if (stale && known != null && now - known.fetchedAt < MAX_AGE.seconds && !outdated(source, known)) continue
             resolve(source)
         }
     }
@@ -199,6 +199,10 @@ class Curation(
             store.saveResolved(resolved)
         }
     }
+
+    /** Photoprism photos read before Triptyque kept what it needs to upload them can't be played: read them again. */
+    private fun outdated(source: CurationSource, known: ResolvedSource) =
+        source.kind == SourceKind.PHOTOPRISM_ALBUM && known.items.any { it.photoHash == null && it.thumb != null }
 
     private fun itemsOf(collection: TriptyqueCollection): List<CuratedItem> =
         collection.sources.flatMap { source ->

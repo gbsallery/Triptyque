@@ -204,6 +204,9 @@ export type CurationSummary = {
 	problems: string[];
 };
 
+/** The Meural account's upload storage, in megabytes. */
+export type MeuralStorage = { usedMb: number; totalMb: number };
+
 export type CollectionItems = { collection: TriptyqueCollection; items: CuratedItem[] };
 
 export type PickOrder = 'in-order' | 'random';

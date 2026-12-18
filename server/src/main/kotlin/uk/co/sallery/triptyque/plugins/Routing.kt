@@ -28,6 +28,7 @@ import uk.co.sallery.triptyque.logic.PhotoToUpload
 import uk.co.sallery.triptyque.logic.PhotoprismUploads
 import uk.co.sallery.triptyque.models.CurationSource
 import uk.co.sallery.triptyque.models.Exclusion
+import uk.co.sallery.triptyque.models.MeuralStorage
 import uk.co.sallery.triptyque.models.NewCollection
 import uk.co.sallery.triptyque.logic.Photoprism
 import uk.co.sallery.triptyque.logic.PhotoprismNotConnectedException
@@ -108,6 +109,13 @@ fun Application.configureRouting(
         route("/api") {
             get("/status") {
                 call.respond(Status(name = "Triptyque", status = "ok"))
+            }
+
+            // How full the account's upload storage is (Photoprism photos are uploaded into it).
+            get("/meural/storage") {
+                val user = devices.withMeural { json(it, "/user") }
+                fun number(key: String) = (user[key] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toLong() ?: 0
+                call.respond(MeuralStorage(usedMb = number("usedStorage"), totalMb = number("totalStorage")))
             }
 
             route("/meural/account") {

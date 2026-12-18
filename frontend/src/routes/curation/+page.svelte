@@ -26,6 +26,14 @@
 	albums, moments and places. Leave out anything you don't want shown. Schedules play these
 	collections. A Photoprism photo is uploaded to your Meural account the first time it's shown.
 </p>
+{#if data.storage && data.storage.totalMb > 0}
+	{@const used = data.storage.usedMb / data.storage.totalMb}
+	<p class={`mt-2 text-sm ${used > 0.9 ? 'font-medium text-red-700' : 'text-gray-500'}`}>
+		Meural storage: {(data.storage.usedMb / 1024).toFixed(1)} GB used of {(
+			data.storage.totalMb / 1024
+		).toFixed(0)} GB{used > 0.9 ? ': nearly full, so new photos may fail to upload' : ''}.
+	</p>
+{/if}
 
 <form
 	class="mt-6 flex gap-2"
