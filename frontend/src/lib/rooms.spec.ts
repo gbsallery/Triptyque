@@ -14,7 +14,7 @@ const device = (id: number, name: string): Device => ({
 const devices = [device(1, 'Left'), device(2, 'Middle'), device(3, 'Right'), device(4, 'Landing')];
 
 describe('roomTabs', () => {
-	it('gives one tab per room, keeping room and device order', () => {
+	it('gives one tab per room, in room order, with canvases in the order their names suggest', () => {
 		const rooms: Room[] = [
 			{ id: 'd', name: 'Dining', deviceIds: [3, 1, 2] },
 			{ id: 'l', name: 'Landing', deviceIds: [4] }
@@ -23,7 +23,14 @@ describe('roomTabs', () => {
 		const tabs = roomTabs(rooms, devices);
 
 		expect(tabs.map((t) => t.name)).toEqual(['Dining', 'Landing']);
-		expect(tabs[0].devices.map((d) => d.name)).toEqual(['Right', 'Left', 'Middle']);
+		expect(tabs[0].devices.map((d) => d.name)).toEqual(['Left', 'Middle', 'Right']);
+	});
+
+	it('keeps the assigned order when the names suggest none', () => {
+		const named = [device(1, 'Hall'), device(2, 'Stairs'), device(3, 'Study')];
+		const tabs = roomTabs([{ id: 'h', name: 'House', deviceIds: [3, 1, 2] }], named);
+
+		expect(tabs[0].devices.map((d) => d.name)).toEqual(['Study', 'Hall', 'Stairs']);
 	});
 
 	it('adds an Unassigned tab only when needed', () => {

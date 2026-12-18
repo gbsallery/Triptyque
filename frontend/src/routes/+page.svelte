@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { DevicePreview, roomTabs } from '#lib';
+	import { DevicePreview, orderByName, roomTabs } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -42,7 +42,7 @@
 	<p class="mb-6 text-gray-600">
 		<a class="underline" href={resolve('/rooms')}>Create rooms</a> to group your canvases.
 	</p>
-	{@render grid(data.devices)}
+	{@render grid(orderByName(data.devices))}
 {:else if data.devices && current}
 	<!-- The path is resolved; only the ?room= query is appended, which resolve() can't express. -->
 	<!-- eslint-disable svelte/no-navigation-without-resolve -->
