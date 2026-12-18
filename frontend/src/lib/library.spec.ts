@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryItem } from './api';
-import { collectionSummaries, collectionsOf, filterLibrary } from './library';
+import {
+	ANY_SHAPE,
+	collectionSummaries,
+	collectionsOf,
+	filterByShape,
+	filterLibrary
+} from './library';
 
 const item = (
 	id: number,
@@ -70,5 +76,39 @@ describe('collectionSummaries', () => {
 
 	it('is empty for an empty library', () => {
 		expect(collectionSummaries([])).toEqual([]);
+	});
+});
+
+describe('filterByShape', () => {
+	const shaped = [
+		{ ...item(1, 'Tall', null, ['A']), orientation: 'portrait' },
+		{ ...item(2, 'Wide', null, ['A']), orientation: 'landscape' },
+		{ ...item(3, 'Moving', null, ['B']), orientation: 'landscape', type: 'video' },
+		{ ...item(4, 'Unknown', null, ['B']), orientation: null }
+	];
+	const ids = (shape: Parameters<typeof filterByShape>[1]) =>
+		filterByShape(shaped, shape).map((i) => i.id);
+
+	it('keeps everything for any shape', () => {
+		expect(ids(ANY_SHAPE)).toEqual([1, 2, 3, 4]);
+	});
+
+	it('filters by orientation', () => {
+		expect(ids({ orientation: 'portrait', kind: 'any' })).toEqual([1]);
+		expect(ids({ orientation: 'landscape', kind: 'any' })).toEqual([2, 3]);
+	});
+
+	it('filters stills from videos', () => {
+		expect(ids({ orientation: 'any', kind: 'video' })).toEqual([3]);
+		expect(ids({ orientation: 'any', kind: 'still' })).toEqual([1, 2, 4]);
+		expect(ids({ orientation: 'landscape', kind: 'still' })).toEqual([2]);
+	});
+
+	it('drives which collections appear', () => {
+		expect(
+			collectionSummaries(filterByShape(shaped, { orientation: 'any', kind: 'video' })).map(
+				(c) => c.name
+			)
+		).toEqual(['B']);
 	});
 });

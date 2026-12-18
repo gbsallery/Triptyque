@@ -3,11 +3,14 @@
 	import { page } from '$app/state';
 	import {
 		api,
+		ANY_SHAPE,
 		collectionSummaries,
+		filterByShape,
 		filterLibrary,
 		LibraryItemDialog,
 		MetadataOverview,
 		type LibraryItem,
+		type Shape,
 		type LibraryView
 	} from '#lib';
 	import type { PageProps } from './$types';
@@ -30,12 +33,16 @@
 	const PAGE = 120;
 	let shown = $state(PAGE);
 
-	const collections = $derived(collectionSummaries(library.items));
+	/** Orientation and still/video filters, kept while moving between collections. */
+	let shape = $state<Shape>({ ...ANY_SHAPE });
+	const shaped = $derived(filterByShape(library.items, shape));
+	const filtered = $derived(shape.orientation !== 'any' || shape.kind !== 'any');
+	const collections = $derived(collectionSummaries(shaped));
 	/** A picture from each of the first few collections, so "All items" looks like the mix it is. */
 	const allPreviews = $derived([...new Set(collections.map((c) => c.previews[0]))].slice(0, 4));
 	const libraryUrl = resolve('/library');
 	const collectionUrl = (name: string) => `${libraryUrl}?collection=${encodeURIComponent(name)}`;
-	const matches = $derived(filterLibrary(library.items, query, collection));
+	const matches = $derived(filterLibrary(shaped, query, collection));
 	const visible = $derived(matches.slice(0, shown));
 	const percent = $derived(
 		library.progress && library.progress.expected > 0
@@ -50,6 +57,8 @@
 	$effect(() => {
 		void query;
 		void collection;
+		void shape.orientation;
+		void shape.kind;
 		shown = PAGE;
 	});
 
@@ -163,20 +172,46 @@
 				: 'Search titles and artists in every collection'}
 			bind:value={query}
 		/>
+		<label class="sr-only" for="library-orientation">Orientation</label>
+		<select
+			id="library-orientation"
+			class="rounded border border-gray-300 px-3 py-2"
+			bind:value={shape.orientation}
+		>
+			<option value="any">Portrait and landscape</option>
+			<option value="portrait">Portrait only</option>
+			<option value="landscape">Landscape only</option>
+		</select>
+		<label class="sr-only" for="library-kind">Stills or video</label>
+		<select
+			id="library-kind"
+			class="rounded border border-gray-300 px-3 py-2"
+			bind:value={shape.kind}
+		>
+			<option value="any">Stills and video</option>
+			<option value="still">Stills only</option>
+			<option value="video">Video only</option>
+		</select>
+		{#if filtered}
+			<button
+				type="button"
+				class="text-sm text-gray-600 underline"
+				onclick={() => (shape = { ...ANY_SHAPE })}
+			>
+				Clear filters
+			</button>
+		{/if}
 	</div>
 
 	{#if showingCollections}
 		<p class="mt-3 text-sm text-gray-500">
-			{collections.length} collections · {library.items.length} items
+			{collections.length} collections · {shaped.length} items{filtered
+				? ` match (of ${library.items.length})`
+				: ''}
 		</p>
 		<ul class="mt-3 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4">
 			<li>
-				{@render collectionCard(
-					'All items',
-					library.items.length,
-					allPreviews,
-					`${libraryUrl}?all`
-				)}
+				{@render collectionCard('All items', shaped.length, allPreviews, `${libraryUrl}?all`)}
 			</li>
 			{#each collections as c (c.name)}
 				<li>{@render collectionCard(c.name, c.count, c.previews, collectionUrl(c.name))}</li>

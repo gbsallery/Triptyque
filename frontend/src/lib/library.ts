@@ -50,3 +50,23 @@ export function collectionSummaries(items: LibraryItem[], previews = 4): Collect
 	}
 	return collectionsOf(items).map((name) => byName.get(name)!);
 }
+
+export type Shape = {
+	/** Only items of this orientation, or any. */
+	orientation: 'any' | 'portrait' | 'landscape';
+	/** Only still images, only videos, or either. */
+	kind: 'any' | 'still' | 'video';
+};
+
+export const ANY_SHAPE: Shape = { orientation: 'any', kind: 'any' };
+
+/** Items matching `shape`. Square or unknown orientations only match "any". */
+export function filterByShape(items: LibraryItem[], shape: Shape): LibraryItem[] {
+	return items.filter((item) => {
+		if (shape.orientation !== 'any' && item.orientation !== shape.orientation) return false;
+		const video = item.type === 'video';
+		if (shape.kind === 'video' && !video) return false;
+		if (shape.kind === 'still' && video) return false;
+		return true;
+	});
+}
