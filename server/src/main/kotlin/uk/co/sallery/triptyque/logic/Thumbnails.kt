@@ -19,6 +19,11 @@ import javax.imageio.ImageWriteParam
 
 /** Downloads an image and shrinks it to a small JPEG. A few at a time, so a page of thumbnails doesn't flood Meural. */
 class ThumbnailMaker(engine: HttpClientEngine = CIO.create(), private val size: Int = 320) {
+    init {
+        // Belt and braces for runs that bypass Gradle (e.g. from the IDE): AWT must never open a window.
+        System.setProperty("java.awt.headless", "true")
+    }
+
     private val http = HttpClient(engine) { expectSuccess = false }
     private val permits = Semaphore(6)
 

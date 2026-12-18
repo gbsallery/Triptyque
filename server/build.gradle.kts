@@ -13,6 +13,8 @@ kotlin {
 
 application {
     mainClass.set("io.ktor.server.netty.EngineMain")
+    // Headless, so image handling (thumbnails) never opens a macOS app that steals focus.
+    applicationDefaultJvmArgs = listOf("-Djava.awt.headless=true")
 }
 
 dependencies {
@@ -36,4 +38,5 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("java.awt.headless", "true")
 }
