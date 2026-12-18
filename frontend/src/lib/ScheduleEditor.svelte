@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { api, type Device, type ScheduleUpdate, type ScheduleView } from './api';
 	import type { Room } from './rooms';
-	import { move } from './rooms';
+	import MeuralFrame from './MeuralFrame.svelte';
+	import { move, roomTabs } from './rooms';
 	import { MODES, addable, draftOf, isChanged, until } from './schedule';
 
 	let {
@@ -34,7 +35,15 @@
 			draft.collections
 		)
 	);
-	const names = $derived(new Map(devices.map((d) => [d.id, d.name])));
+	/** What each canvas shows, in the order the canvases hang (as on the home page). */
+	const shown = $derived.by(() => {
+		const byDevice = new Map(view.displays.map((d) => [d.deviceId, d]));
+		const ordered = roomTabs([room], devices).find((t) => t.id === room.id)?.devices ?? [];
+		return ordered.flatMap((device) => {
+			const display = byDevice.get(device.id);
+			return display ? [{ device, display }] : [];
+		});
+	});
 
 	$effect(() => {
 		const timer = setInterval(() => (now = Date.now()), 1000);
@@ -46,6 +55,21 @@
 		const name = e.currentTarget.value;
 		if (name && !draft.collections.includes(name)) draft.collections.push(name);
 		e.currentTarget.value = '';
+	}
+
+	let advancing = $state(false);
+
+	/** Changes the pictures now; Meural takes a few seconds per canvas. */
+	async function advance() {
+		advancing = true;
+		error = null;
+		try {
+			onsaved(await api<ScheduleView>(`schedules/${room.id}/advance`, { method: 'POST' }));
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			advancing = false;
+		}
 	}
 
 	async function save(next: ScheduleUpdate) {
@@ -82,6 +106,17 @@
 			>
 				{view.schedule.enabled ? 'Running' : 'Off'}
 			</span>
+			{#if view.schedule.enabled}
+				<button
+					type="button"
+					class="rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-50"
+					disabled={advancing}
+					title="Change the pictures now, as if the timer had run out"
+					onclick={advance}
+				>
+					{advancing ? 'Advancing…' : 'Advance'}
+				</button>
+			{/if}
 			<button
 				type="button"
 				class="rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-50"
@@ -109,22 +144,20 @@
 				Next change {until(view.nextChangeAt, now)}.
 			{/if}
 		</div>
-		{#if view.displays.length > 0}
-			<ul class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-				{#each view.displays as display (display.deviceId)}
+		{#if shown.length > 0}
+			<ul class="mt-3 grid grid-cols-2 items-end gap-4 sm:grid-cols-3 md:grid-cols-4">
+				{#each shown as { device, display } (device.id)}
 					<li class="min-w-0">
-						<p class="truncate text-xs text-gray-500">
-							{names.get(display.deviceId) ?? `Canvas ${display.deviceId}`}
-						</p>
-						<div class="mt-1 aspect-square overflow-hidden rounded bg-gray-100">
-							<img
-								src={`/api/library/thumbs/${display.itemId}`}
-								alt=""
-								class="h-full w-full object-cover"
-								onerror={(e) => e.currentTarget.classList.add('invisible')}
-							/>
-						</div>
-						<p class="mt-1 truncate text-sm" title={display.title ?? ''}>
+						<MeuralFrame
+							orientation={device.orientation}
+							wood={device.frameColor}
+							fillMode={device.fillMode}
+							background={device.backgroundColor}
+							image={`/api/library/thumbs/${display.itemId}`}
+							alt={display.title ?? ''}
+						/>
+						<p class="mt-2 truncate text-xs text-gray-500">{device.name}</p>
+						<p class="truncate text-sm" title={display.title ?? ''}>
 							{display.title ?? 'Untitled'}
 						</p>
 					</li>

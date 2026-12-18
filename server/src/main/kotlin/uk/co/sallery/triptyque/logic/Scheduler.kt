@@ -86,7 +86,10 @@ class Scheduler(
     private val filled = ConcurrentHashMap.newKeySet<String>()
     private val errors = ConcurrentHashMap<String, String>()
 
-    fun start(scope: CoroutineScope): Job = scope.launch {
+    /** Where [advance] does its work, once [start] has been called. */
+    @Volatile private var scope: CoroutineScope? = null
+
+    fun start(scope: CoroutineScope): Job = scope.also { this.scope = it }.launch {
         while (isActive) {
             try {
                 tick()
@@ -288,6 +291,47 @@ class Scheduler(
         log.warn("Schedule for {}: couldn't {} on canvas {}", room.name, what, deviceId, e)
         problems += "Canvas $deviceId: ${e.message ?: e::class.simpleName}"
         false
+    }
+
+    /**
+     * Changes what the room's canvases show now, as if the interval had just passed, and restarts the timer.
+     * Meural takes up to a minute over it, so once [start]ed this returns at once and the change follows.
+     */
+    suspend fun advance(roomId: String): ScheduleView {
+        lock.withLock {
+            room(roomId)
+            if (!scheduleOf(roomId).enabled) throw ScheduleException("Switch the schedule on first")
+            if (runOf(roomId)?.held.isNullOrEmpty()) throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
+        }
+        val background = scope ?: return advanceNow(roomId)
+        background.launch {
+            try {
+                advanceNow(roomId)
+            } catch (e: Exception) {
+                log.warn("Advancing the schedule for room {} failed", roomId, e)
+                errors[roomId] = e.message ?: e::class.simpleName ?: "Unknown error"
+            }
+        }
+        return lock.withLock { viewOf(roomId) }
+    }
+
+    private suspend fun advanceNow(roomId: String): ScheduleView = lock.withLock {
+        val room = room(roomId)
+        val schedule = scheduleOf(roomId)
+        if (!schedule.enabled) throw ScheduleException("Switch the schedule on first")
+        val run = runOf(roomId) ?: throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
+        val ready = room.deviceIds.filter { it in run.held }
+        if (ready.isEmpty()) throw ScheduleException("The schedule hasn't taken over any canvases yet")
+        val showing = run.displays.associateBy { it.deviceId }
+        val targets = when (schedule.mode) {
+            RefreshMode.ALL -> ready
+            RefreshMode.ONE_AT_RANDOM -> listOf(ready.random(random))
+            RefreshMode.OLDEST -> listOf(ready.minBy { showing[it]?.since ?: 0 })
+        }
+        val problems = mutableListOf<String>()
+        showOn(schedule, room, run, targets, clock.instant().epochSecond, problems)
+        if (problems.isEmpty()) errors -= roomId else errors[roomId] = problems.joinToString("; ")
+        viewOf(roomId)
     }
 
     /**

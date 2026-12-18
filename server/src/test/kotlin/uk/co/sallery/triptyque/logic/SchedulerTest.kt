@@ -360,4 +360,23 @@ class SchedulerTest {
 
         assertEquals(listOf(10L, 11L, 12L, 11L), frames.shown.map { it.second })
     }
+
+    @Test
+    fun `advance changes the canvases at once, as the mode says, and restarts the timer`() = runTest {
+        val roomId = room(1, 3)
+        val scheduler = scheduler()
+        assertFailsWith<ScheduleException> { scheduler.advance(roomId) }
+        scheduler.update(roomId, update())
+        scheduler.tick()
+
+        clock.seconds += 60
+        val view = scheduler.advance(roomId)
+
+        assertEquals(listOf(1L to 10L, 3L to 12L, 1L to 13L, 3L to 11L), frames.shown)
+        assertEquals(clock.seconds + 300, view.nextChangeAt)
+
+        scheduler.update(roomId, update(mode = RefreshMode.OLDEST))
+        scheduler.advance(roomId)
+        assertEquals(5, frames.shown.size, "only one canvas changes")
+    }
 }

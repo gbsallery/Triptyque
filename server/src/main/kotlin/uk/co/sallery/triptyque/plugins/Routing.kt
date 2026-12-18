@@ -207,6 +207,7 @@ fun Application.configureRouting(
                 route("/{roomId}") {
                     get { call.respond(scheduler.view(call.parameters["roomId"]!!)) }
                     put { call.respond(scheduler.update(call.parameters["roomId"]!!, call.receive<ScheduleUpdate>())) }
+                    post("/advance") { call.respond(scheduler.advance(call.parameters["roomId"]!!)) }
                 }
             }
 
