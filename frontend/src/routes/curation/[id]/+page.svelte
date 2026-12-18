@@ -2,6 +2,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
+		CropPreview,
 		api,
 		collectionSummaries,
 		filterItems,
@@ -220,17 +221,11 @@
 					onclick={() => toggle(item.key)}
 				>
 					<div class="relative">
-						{#if item.thumb}
-							<img
-								src={`/api/${item.thumb}`}
-								alt=""
-								loading="lazy"
-								class={`aspect-square w-full rounded bg-gray-100 object-contain ${out ? 'opacity-30 grayscale' : ''}`}
-								onerror={(e) => e.currentTarget.classList.add('invisible')}
-							/>
-						{:else}
-							<div class="aspect-square w-full rounded bg-gray-100"></div>
-						{/if}
+						<div class="aspect-square w-full overflow-hidden rounded bg-gray-100">
+							{#if item.thumb}
+								<CropPreview src={`/api/${item.thumb}`} class={out ? 'opacity-30 grayscale' : ''} />
+							{/if}
+						</div>
 						{#if out}
 							<span
 								class="absolute top-1 left-1 rounded bg-gray-900/80 px-1.5 py-0.5 text-xs text-white"

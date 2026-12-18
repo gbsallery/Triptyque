@@ -1,6 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { AddToCollection, api, type PhotoprismAlbumPage, type PhotoprismPhoto } from '#lib';
+	import {
+		AddToCollection,
+		CropPreview,
+		api,
+		type PhotoprismAlbumPage,
+		type PhotoprismPhoto
+	} from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -59,13 +65,7 @@
 		<li class="min-w-0">
 			<div class="relative aspect-square overflow-hidden rounded bg-gray-100">
 				{#if photo.hash}
-					<img
-						src={`/api/photoprism/previews/${photo.hash}`}
-						alt=""
-						loading="lazy"
-						class="h-full w-full object-contain"
-						onerror={(e) => e.currentTarget.classList.add('invisible')}
-					/>
+					<CropPreview src={`/api/photoprism/previews/${photo.hash}`} />
 				{/if}
 				{#if photo.type === 'video' || photo.type === 'live'}
 					<span

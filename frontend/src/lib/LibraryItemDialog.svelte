@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { api, type LibraryItem, type LibraryItemDetail, type PlayCount } from './api';
 	import AddToCollection from './AddToCollection.svelte';
+	import CropPreview from './CropPreview.svelte';
 	import { paragraphs } from './markdown';
 
 	let { item, onclose }: { item: LibraryItem; onclose: () => void } = $props();
@@ -40,11 +41,9 @@
 >
 	<div class="flex max-h-[85vh] flex-col">
 		<header class="flex items-start gap-4 border-b border-gray-200 p-5">
-			<img
-				src={`/api/library/thumbs/${item.id}`}
-				alt=""
-				class="h-20 w-20 shrink-0 rounded bg-gray-100 object-contain"
-			/>
+			<div class="h-32 w-32 shrink-0 overflow-hidden rounded bg-gray-100">
+				<CropPreview src={`/api/library/thumbs/${item.id}`} />
+			</div>
 			<div class="min-w-0 flex-1">
 				<h2 id="library-item-title" class="text-lg font-semibold">{item.title ?? 'Untitled'}</h2>
 				<p class="text-sm text-gray-600">{item.artist ?? 'Unknown artist'}</p>

@@ -4,6 +4,7 @@
 	import {
 		api,
 		ANY_SHAPE,
+		CropPreview,
 		collectionSummaries,
 		filterByShape,
 		filterLibrary,
@@ -247,13 +248,7 @@
 						aria-label={`Details of ${item.title ?? 'Untitled'}`}
 					>
 						<div class="relative aspect-square overflow-hidden rounded bg-gray-100">
-							<img
-								src={`/api/library/thumbs/${item.id}`}
-								alt=""
-								loading="lazy"
-								class="h-full w-full object-contain"
-								onerror={(e) => e.currentTarget.classList.add('invisible')}
-							/>
+							<CropPreview src={`/api/library/thumbs/${item.id}`} />
 							{#if item.type === 'video'}
 								<span
 									class="absolute top-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs text-white"

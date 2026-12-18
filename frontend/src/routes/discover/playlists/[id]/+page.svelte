@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { AddToCollection, paragraphs } from '#lib';
+	import { AddToCollection, CropPreview, paragraphs } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -75,13 +75,7 @@
 	{#each items as item (item.id)}
 		<li class="min-w-0">
 			<div class="aspect-square overflow-hidden rounded bg-gray-100">
-				<img
-					src={`/api/discover/thumbs/${item.id}`}
-					alt=""
-					loading="lazy"
-					class="h-full w-full object-contain"
-					onerror={(e) => e.currentTarget.classList.add('invisible')}
-				/>
+				<CropPreview src={`/api/discover/thumbs/${item.id}`} />
 			</div>
 			<p class="mt-1.5 truncate text-sm font-medium" title={item.title ?? ''}>
 				{item.title ?? 'Untitled'}

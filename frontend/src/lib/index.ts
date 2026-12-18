@@ -16,4 +16,6 @@ export { default as ScheduleEditor } from './ScheduleEditor.svelte';
 export { default as PhotoprismConnection } from './PhotoprismConnection.svelte';
 export { default as DiscoverTabs } from './DiscoverTabs.svelte';
 export * from './curation';
+export * from './crop';
+export { default as CropPreview } from './CropPreview.svelte';
 export { default as AddToCollection } from './AddToCollection.svelte';
