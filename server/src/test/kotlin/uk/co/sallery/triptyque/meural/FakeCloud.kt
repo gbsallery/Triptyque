@@ -122,6 +122,7 @@ class FakeCloud(
     private fun MockRequestHandleScope.meural(path: String, authorization: String?, page: String?) = when {
         authorization?.removePrefix("Token ") !in validAccessTokens ->
             fail(HttpStatusCode.Unauthorized, """{"detail":"Invalid token."}""")
+        path in failingPaths -> fail(HttpStatusCode.GatewayTimeout, """{"detail":"Timed out"}""")
         path == "/v1/user/devices" -> ok(devicePages[page!!.toInt() - 1])
         path == "/v1/user/items" -> {
             libraryPageRequests++
@@ -131,6 +132,28 @@ class FakeCloud(
         path == "/v1/user/galleries" ->
             ok("""{"count":1,"data":[{"id":10,"name":"Holidays","itemCount":2}],"isLast":true}""")
         path == "/v1/galleries/10/items" -> ok(page(isLast = true, count = 2, libraryItem(2, "Harbour"), libraryItem(4, "Pier")))
+        path == "/v1/feed" -> ok(
+            page(
+                isLast = true,
+                """{"postType":"gallery","post":${playlist(301, "Hopper: Sea and Shore")}}""",
+                """{"postType":"article","post":{"id":9,"name":"Not a playlist"}}""",
+            ),
+        )
+        path == "/v1/groups" -> ok(page(isLast = true, """{"id":"7","name":"Museums"}""", """{"id":"10","name":"Color"}"""))
+        path == "/v1/groups/7/categories" -> ok(page(isLast = true, """{"id":"274","name":"Louvre, Paris, France"}"""))
+        path == "/v1/groups/10/categories" -> ok(page(isLast = true, """{"id":"500","name":"Cool Blues"}""", """{"id":"274","name":"Louvre, Paris, France"}"""))
+        path == "/v1/categories/274/galleries" -> {
+            if (page == "1") ok(page(isLast = false, playlist(301, "Hopper: Sea and Shore"), playlist(302, "Louvre Picks")))
+            else ok(page(isLast = true, playlist(303, "Dutch Masters")))
+        }
+        path == "/v1/categories/500/galleries" -> ok(page(isLast = true, playlist(302, "Louvre Picks"), playlist(304, "Blue Period")))
+        path == "/v1/channels" -> ok(page(isLast = true, """{"id":"45","name":"Art Moves","description":"Public art"}"""))
+        path == "/v1/channels/45/galleries" -> ok(page(isLast = true, playlist(305, "Billboards")))
+        path == "/v1/galleries/301" -> ok("""{"data":${playlist(301, "Hopper: Sea and Shore")}}""")
+        path == "/v1/galleries/301/items" -> {
+            playlistItemRequests++
+            ok(page(isLast = true, libraryItem(31, "Nighthawks", "Edward Hopper"), libraryItem(32, "Ground Swell", "Edward Hopper")))
+        }
         path == "/v1/galleries/1" -> ok("""{"data":{"id":1,"name":"Meural Sampler","itemCount":1}}""")
         path == "/v1/galleries/1/items" -> ok(page(isLast = true, count = 1, libraryItem(5, "The Dance Lesson", "Edgar Degas")))
         path == "/v1/galleries/2" -> ok("""{"data":{"id":2,"name":"Empty","itemCount":0}}""")
@@ -147,6 +170,12 @@ class FakeCloud(
         }
         else -> fail(HttpStatusCode.NotFound, "{}")
     }
+
+    /** Meural paths that always fail, to test how failures are handled. */
+    val failingPaths = mutableSetOf<String>()
+
+    /** How many times a playlist's items were fetched. */
+    var playlistItemRequests = 0
 
     /** How many pages of the user's uploads were requested. */
     var libraryPageRequests = 0
@@ -167,6 +196,10 @@ class FakeCloud(
 
         fun page(isLast: Boolean, count: Int, vararg entries: String) =
             """{"count":$count,"message":"","data":[${entries.joinToString(",")}],"isLast":$isLast,"isPaginated":true}"""
+
+        fun playlist(id: Long, name: String) =
+            """{"id":$id,"name":"$name","description":"About $name","itemCount":"2","orientation":"mixed",""" +
+                """"categoryNames":["Painting"],"isPremium":false,"cover":"https://img.test/covers/$id.jpeg"}"""
 
         fun libraryItem(id: Long, name: String, artist: String? = null) =
             """{"id":$id,"name":"$name","artistName":${artist?.let { "\"$it\"" } ?: "null"},"author":"None",""" +

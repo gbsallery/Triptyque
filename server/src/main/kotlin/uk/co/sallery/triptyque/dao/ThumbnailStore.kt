@@ -6,9 +6,9 @@ import java.nio.file.StandardCopyOption
 import kotlin.io.path.exists
 import kotlin.io.path.readBytes
 
-/** Small JPEG previews of library items, one file per item id under `thumbs/`. */
-class ThumbnailStore(dataDir: Path) {
-    private val dir = dataDir.resolve("thumbs")
+/** Small JPEG previews, one file per id under a folder of the data directory (`thumbs/` by default). */
+class ThumbnailStore(dataDir: Path, folder: String = "thumbs") {
+    private val dir = dataDir.resolve(folder)
 
     fun get(id: Long): ByteArray? = file(id).takeIf { it.exists() }?.readBytes()
 

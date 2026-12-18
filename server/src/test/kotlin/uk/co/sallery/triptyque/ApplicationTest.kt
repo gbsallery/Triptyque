@@ -19,11 +19,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import uk.co.sallery.triptyque.dao.CredentialStore
+import uk.co.sallery.triptyque.dao.DiscoverStore
 import uk.co.sallery.triptyque.dao.LibraryStore
 import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
@@ -82,6 +84,15 @@ class ApplicationTest {
             control = Control(devices, LocalMeural(canvases)),
             nowShowing = NowShowingService(devices, LocalMeural(canvases), cloud.clock),
             library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(canvases), this, cloud.clock),
+            discover = Discover(
+                devices,
+                DiscoverStore(dataDir),
+                ThumbnailStore(dataDir, "covers"),
+                ThumbnailStore(dataDir),
+                ThumbnailMaker(canvases),
+                this,
+                cloud.clock,
+            ),
             reachability = ReachabilityMonitor(devices, LocalMeural(canvases, connectRetryDelaysMillis = emptyList()), cloud.clock)
                 .also { reachability = it },
         )
@@ -377,5 +388,25 @@ class ApplicationTest {
 
         assertEquals(HttpStatusCode.OK, postJson("/api/devices/1/networks/forget", """{"name":"Old"}""").status)
         assertEquals(listOf("10.0.0.1 /remote/control_command_post/delete_wifi_connection/"), canvasRequests.filter { it.endsWith("delete_wifi_connection/") })
+    }
+
+    @Test
+    fun `discover serves the catalogue and a playlist`() = testApplication {
+        app()
+        signIn("secret")
+
+        var body = Json.parseToJsonElement(client.get("/api/discover").bodyAsText()).jsonObject
+        repeat(50) {
+            if (body["status"]!!.jsonPrimitive.content == "ready") return@repeat
+            Thread.sleep(50)
+            body = Json.parseToJsonElement(client.get("/api/discover").bodyAsText()).jsonObject
+        }
+        assertEquals("ready", body["status"]!!.jsonPrimitive.content)
+        assertContains(body["catalogue"].toString(), "Louvre Picks")
+
+        val playlist = client.get("/api/discover/playlists/301")
+        assertEquals(HttpStatusCode.OK, playlist.status)
+        assertContains(playlist.bodyAsText(), "Nighthawks")
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/discover/playlists/abc").status)
     }
 }

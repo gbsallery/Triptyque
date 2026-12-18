@@ -21,6 +21,7 @@ import kotlinx.serialization.Serializable
 import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.RefusedException
@@ -54,6 +55,7 @@ fun Application.configureRouting(
     nowShowing: NowShowingService,
     library: Library,
     reachability: ReachabilityMonitor,
+    discover: Discover,
 ) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -156,6 +158,24 @@ fun Application.configureRouting(
 
             get("/diagnostics") { call.respond(reachability.view()) }
 
+            route("/discover") {
+                get { call.respond(discover.view()) }
+                post("/refresh") {
+                    discover.refresh()
+                    call.respond(HttpStatusCode.Accepted, discover.view())
+                }
+                get("/playlists/{id}") {
+                    val id = call.parameters["id"]?.toLongOrNull()
+                    if (id == null) {
+                        call.respond(HttpStatusCode.BadRequest, ApiError("Playlist ids are numbers"))
+                        return@get
+                    }
+                    call.respond(discover.playlist(id))
+                }
+                get("/covers/{id}") { call.respondJpeg(call.parameters["id"]?.toLongOrNull()?.let { discover.cover(it) }) }
+                get("/thumbs/{id}") { call.respondJpeg(call.parameters["id"]?.toLongOrNull()?.let { discover.thumbnail(it) }) }
+            }
+
             route("/library") {
                 get { call.respond(library.view()) }
                 post("/refresh") {
@@ -197,4 +217,14 @@ fun Application.configureRouting(
             }
         }
     }
+}
+
+/** Sends a cached thumbnail, or 404 when there is none. */
+private suspend fun io.ktor.server.application.ApplicationCall.respondJpeg(jpeg: ByteArray?) {
+    if (jpeg == null) {
+        respond(HttpStatusCode.NotFound, ApiError("No preview"))
+        return
+    }
+    response.header(HttpHeaders.CacheControl, "private, max-age=604800")
+    respondBytes(jpeg, ContentType.Image.JPEG)
 }

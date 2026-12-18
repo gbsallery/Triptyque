@@ -10,6 +10,7 @@
 	const links = [
 		{ href: resolve('/'), label: 'Home' },
 		{ href: resolve('/library'), label: 'Library' },
+		{ href: resolve('/discover'), label: 'Discover' },
 		{ href: resolve('/devices'), label: 'Devices' },
 		{ href: resolve('/health'), label: 'Health' }
 	];

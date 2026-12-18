@@ -146,6 +146,35 @@ class MeuralClient(
         }
     }
 
+    /** A single Meural record (e.g. `/galleries/{id}`), as Meural sent it. */
+    suspend fun json(accessToken: String, path: String): JsonObject {
+        val response = authorisedGet(path, accessToken)
+        if (!response.status.isSuccess()) throw MeuralException("Meural $path failed: ${response.status}")
+        return response.body<Single<JsonObject>>().data
+    }
+
+    /** One page of any Meural list endpoint, as Meural sent it. */
+    suspend fun jsonPage(accessToken: String, path: String, page: Int, pageSize: Int = PAGE_SIZE): Page<JsonObject> =
+        listPage(accessToken, path, page, pageSize)
+
+    /** Every entry of a Meural list endpoint, page by page, up to [limit] entries. */
+    suspend fun jsonList(
+        accessToken: String,
+        path: String,
+        limit: Int = Int.MAX_VALUE,
+        pageSize: Int = PAGE_SIZE,
+    ): List<JsonObject> {
+        val entries = mutableListOf<JsonObject>()
+        var page = 1
+        while (entries.size < limit) {
+            val body = jsonPage(accessToken, path, page, pageSize)
+            entries += body.data
+            if (body.isLast != false || body.data.isEmpty()) break
+            page++
+        }
+        return entries.take(limit)
+    }
+
     /** A gallery's (or, with [album], an album's) name and size. */
     suspend fun gallery(accessToken: String, id: Long, album: Boolean = false): MeuralGallery {
         val path = if (album) "/albums/$id" else "/galleries/$id"

@@ -126,6 +126,53 @@ export type CanvasNetwork = {
 	canForget: boolean;
 };
 
+/** A Meural playlist in the membership catalogue. */
+export type Playlist = {
+	id: number;
+	name: string;
+	description: string | null;
+	itemCount: number | null;
+	orientation: string | null;
+	categories: string[];
+	premium: boolean;
+};
+
+export type DiscoverCategory = { id: number; name: string; playlistIds: number[] };
+export type DiscoverGroup = { id: number; name: string; categories: DiscoverCategory[] };
+export type DiscoverChannel = {
+	id: number;
+	name: string;
+	description: string | null;
+	playlistIds: number[];
+};
+
+export type Catalogue = {
+	updatedAt: number;
+	featured: number[];
+	groups: DiscoverGroup[];
+	channels: DiscoverChannel[];
+	playlists: Playlist[];
+};
+
+export type DiscoverView = {
+	status: 'ready' | 'refreshing' | 'failed';
+	progress: { phase: string; fetched: number; expected: number } | null;
+	error: string | null;
+	catalogue: Catalogue | null;
+};
+
+export type PlaylistItem = {
+	id: number;
+	title: string | null;
+	artist: string | null;
+	year: string | null;
+	medium: string | null;
+	type: string | null;
+	premium: boolean;
+};
+
+export type PlaylistDetail = { playlist: Playlist; items: PlaylistItem[] };
+
 /** Result of a sign-in step: connected, or NETGEAR wants a verification code. */
 export type ConnectResult =
 	| { status: 'connected'; devices: Device[] }

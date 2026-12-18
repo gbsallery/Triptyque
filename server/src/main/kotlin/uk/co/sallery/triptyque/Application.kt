@@ -2,11 +2,13 @@ package uk.co.sallery.triptyque
 
 import io.ktor.server.application.Application
 import uk.co.sallery.triptyque.dao.CredentialStore
+import uk.co.sallery.triptyque.dao.DiscoverStore
 import uk.co.sallery.triptyque.dao.LibraryStore
 import uk.co.sallery.triptyque.dao.ThumbnailStore
 import uk.co.sallery.triptyque.dao.RoomStore
 import uk.co.sallery.triptyque.logic.Control
 import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.logic.Discover
 import uk.co.sallery.triptyque.logic.Library
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
@@ -44,6 +46,14 @@ fun Application.module() {
         nowShowing = NowShowingService(devices, local),
         library = Library(devices, LibraryStore(dataDir), ThumbnailStore(dataDir), ThumbnailMaker(), scope = this),
         reachability = reachability,
+        discover = Discover(
+            devices,
+            DiscoverStore(dataDir),
+            covers = ThumbnailStore(dataDir, "covers"),
+            thumbnails = ThumbnailStore(dataDir),
+            maker = ThumbnailMaker(),
+            scope = this,
+        ),
     )
 }
 
@@ -56,8 +66,9 @@ fun Application.triptyque(
     nowShowing: NowShowingService,
     library: Library,
     reachability: ReachabilityMonitor,
+    discover: Discover,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing, library, reachability)
+    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover)
 }
