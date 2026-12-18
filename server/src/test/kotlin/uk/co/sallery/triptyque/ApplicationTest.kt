@@ -95,7 +95,7 @@ class ApplicationTest {
 
     private var reachability: ReachabilityMonitor? = null
 
-    private fun ApplicationTestBuilder.app() = application {
+    private fun ApplicationTestBuilder.app(webDir: java.nio.file.Path? = null) = application {
         val devices = Devices(cloud.meural(), cloud.netgear(), store, cloud.clock)
         val rooms = Rooms(RoomStore(dataDir))
         triptyque(
@@ -122,6 +122,7 @@ class ApplicationTest {
             scheduler = Scheduler(rooms, MeuralFrames(devices), { emptyList() }, ScheduleStore(dataDir), cloud.clock),
             reachability = ReachabilityMonitor(devices, LocalMeural(canvases, connectRetryDelaysMillis = emptyList()), cloud.clock)
                 .also { reachability = it },
+            webDir = webDir,
         )
     }
 
@@ -511,5 +512,20 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.OK, client.get("/api/curation/$id").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/curation/nope").status)
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/curation/$id").status)
+    }
+
+    @Test
+    fun `the web pages are served, with index html for the pages' own routes, but unknown API paths are 404s`() = testApplication {
+        val web = kotlin.io.path.createTempDirectory("triptyque-web")
+        web.resolve("index.html").toFile().writeText("<html>Triptyque</html>")
+        web.resolve("_app").toFile().mkdirs()
+        web.resolve("_app/app.js").toFile().writeText("console.log(1)")
+        app(webDir = web)
+
+        assertContains(client.get("/").bodyAsText(), "Triptyque")
+        assertContains(client.get("/curation/some-id").bodyAsText(), "Triptyque")
+        assertEquals("console.log(1)", client.get("/_app/app.js").bodyAsText())
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/nonsense").status)
+        assertContains(client.get("/api/status").bodyAsText(), "ok")
     }
 }

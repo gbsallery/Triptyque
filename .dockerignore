@@ -1,0 +1,13 @@
+# Only what the build needs goes to Docker.
+**/node_modules
+**/build
+**/.gradle
+**/.kotlin
+**/.svelte-kit
+.git
+.idea
+.claude
+docs
+*.iml
+.env
+.env.*

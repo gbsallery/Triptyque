@@ -1,0 +1,17 @@
+# Runs Triptyque on Bender: docker compose up -d --build
+services:
+  triptyque:
+    build: .
+    image: triptyque
+    restart: unless-stopped
+    # The host's network, so Triptyque reaches the canvases on the LAN and names such as "bender"
+    # (for Photoprism) resolve as they do on the host. The UI is on port 8080 (set PORT to change it).
+    network_mode: host
+    environment:
+      PORT: "8080"
+      TZ: Europe/London
+    volumes:
+      - triptyque-data:/data
+
+volumes:
+  triptyque-data:

@@ -32,7 +32,9 @@ import uk.co.sallery.triptyque.meural.MeuralConfig
 import uk.co.sallery.triptyque.meural.NetgearAuth
 import uk.co.sallery.triptyque.plugins.configureHttp
 import uk.co.sallery.triptyque.plugins.configureRouting
+import uk.co.sallery.triptyque.plugins.configureWeb
 import uk.co.sallery.triptyque.plugins.configureSerialization
+import java.nio.file.Path
 import kotlin.io.path.Path
 
 fun main(args: Array<String>): Unit = io.ktor.server.netty.EngineMain.main(args)
@@ -85,6 +87,7 @@ fun Application.module() {
         scheduler = scheduler,
         photoprism = photoprism,
         curation = curation,
+        webDir = config.propertyOrNull("triptyque.webDir")?.getString()?.takeIf { it.isNotBlank() }?.let { Path(it) },
     )
 }
 
@@ -101,10 +104,12 @@ fun Application.triptyque(
     scheduler: Scheduler,
     photoprism: Photoprism,
     curation: Curation,
+    webDir: Path? = null,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
     configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism, curation)
+    configureWeb(webDir)
 }
 
 /** How Curation reads each kind of source, from the app's services. */

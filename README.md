@@ -40,6 +40,33 @@ in the background when over a day old, or on demand), with thumbnails in `thumbs
 Set `API_URL` to point the dev proxy elsewhere. `MEURAL_BASE_URL`, `NETGEAR_COGNITO_URL` and
 `NETGEAR_ACCOUNTS_URL` override the Meural and NETGEAR endpoints.
 
+## Deployment
+Triptyque runs long-term as one Docker container: the Kotlin server, which also serves the built web pages
+(`frontend/build`, a static build) on the same port. On Bender, from a checkout of this repository:
+
+```sh
+docker compose up -d --build     # http://bender:8080
+docker compose logs -f           # follow the server's log
+git pull && docker compose up -d --build   # update
+```
+
+- `compose.yaml` uses the host's network, so the container reaches the canvases on the LAN and resolves
+  `bender` (for Photoprism) as the host does. Set `PORT` there to use a port other than 8080.
+- State lives in the `triptyque-data` volume (mounted at `/data`). It holds the Meural tokens and the
+  Photoprism app password, so treat backups of it as secret.
+- Sign in on the new instance's Devices page. To carry over this machine's state instead (rooms, schedules,
+  collections, play counts), copy this machine's `~/.triptyque` to `~/triptyque-copy` on Bender, then into
+  the volume while the container is stopped:
+
+  ```sh
+  docker compose stop
+  docker run --rm -v triptyque_triptyque-data:/data -v ~/triptyque-copy:/from eclipse-temurin:21-jre \
+    sh -c 'cp -a /from/. /data/ && chown -R 10001 /data'
+  docker compose start
+  ```
+
+- Run only one Triptyque with a schedule switched on: two would fight over the same canvases.
+
 ## Checks
 | What | Command |
 | --- | --- |
