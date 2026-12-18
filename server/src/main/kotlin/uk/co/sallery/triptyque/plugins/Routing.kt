@@ -188,6 +188,7 @@ fun Application.configureRouting(
                     call.respond(photoprism.album(call.parameters["uid"]!!, offset))
                 }
                 get("/thumbs/{hash}") { call.respondJpeg(photoprism.thumbnail(call.parameters["hash"]!!)) }
+                get("/covers/{uid}") { call.respondJpeg(photoprism.cover(call.parameters["uid"]!!)) }
             }
 
             get("/sd-cards") { call.respond(control.sdCards()) }

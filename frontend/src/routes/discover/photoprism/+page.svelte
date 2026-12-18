@@ -72,18 +72,18 @@
 						<div
 							class="aspect-square overflow-hidden rounded bg-gray-100 ring-gray-300 group-hover:ring-2"
 						>
-							{#if album.thumb}
-								<img
-									src={`/api/photoprism/thumbs/${album.thumb}`}
-									alt=""
-									loading="lazy"
-									class="h-full w-full object-cover"
-									onerror={(e) => e.currentTarget.classList.add('invisible')}
-								/>
-							{/if}
+							<img
+								src={`/api/photoprism/covers/${album.uid}`}
+								alt=""
+								loading="lazy"
+								class="h-full w-full object-cover"
+								onerror={(e) => e.currentTarget.classList.add('invisible')}
+							/>
 						</div>
 						<p class="mt-1.5 line-clamp-2 text-sm font-medium" title={album.title}>{album.title}</p>
-						<p class="text-xs text-gray-500">{album.photoCount} items</p>
+						{#if album.photoCount != null}
+							<p class="text-xs text-gray-500">{album.photoCount} items</p>
+						{/if}
 					</a>
 				</li>
 			{/each}

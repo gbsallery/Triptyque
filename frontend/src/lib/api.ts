@@ -142,7 +142,8 @@ export type PhotoprismAlbum = {
 	type: string;
 	title: string;
 	description: string | null;
-	photoCount: number;
+	/** Null for moments, places, months and folders: Photoprism works their contents out when opened. */
+	photoCount: number | null;
 	thumb: string | null;
 };
 

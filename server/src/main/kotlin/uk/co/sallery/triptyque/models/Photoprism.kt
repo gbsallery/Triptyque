@@ -16,7 +16,8 @@ data class PhotoprismAlbum(
     val type: String,
     val title: String,
     val description: String? = null,
-    val photoCount: Int = 0,
+    /** How many photos it holds; unknown (null) for moments, places, months and folders, whose contents Photoprism works out when opened. */
+    val photoCount: Int? = null,
     /** Hash of the cover photo's thumbnail, for `/api/photoprism/thumbs/{hash}`. */
     val thumb: String? = null,
 )

@@ -55,6 +55,8 @@ class PhotoprismTest {
         assertEquals(listOf("Albums", "Moments", "Places", "Calendar", "Folders"), collections.types.map { it.label })
         assertEquals(listOf("Holidays"), collections.types[0].albums.map { it.title })
         assertEquals("Yorkshire", collections.types[2].albums.single().title)
+        assertEquals(listOf(1, 1, 1, 1), collections.types.drop(1).map { it.albums.size }, "moments, places, months and folders all show")
+        assertNull(collections.types[1].albums.single().photoCount, "their size isn't known until opened")
         assertEquals(1 + 5, server.requests.count { it.startsWith("/api/v1/albums?") }, "one check on connecting, then each kind once")
     }
 
@@ -68,6 +70,7 @@ class PhotoprismTest {
         assertEquals("Holidays", page.album.title)
         assertEquals(listOf("image", "image", "video"), page.photos.map { it.type })
         assertEquals("feed0001", page.photos[0].hash)
+        assertEquals("feed0002", page.photos[1].hash, "from the primary file when the photo itself doesn't say")
         assertNull(page.nextOffset)
         assertFailsWith<PhotoprismException> { photoprism.album("../config", 0) }
     }
@@ -81,6 +84,18 @@ class PhotoprismTest {
         assertNull(photoprism.thumbnail("../../etc"))
         assertNull(photoprism.thumbnail("feed0099"))
         assertEquals(1, server.requests.count { it.startsWith("/api/v1/config") })
+    }
+
+    @Test
+    fun `a collection without a cover of its own uses its first photo`() = runTest {
+        val photoprism = photoprism()
+        photoprism.connect("http://photos.test", "app-pass")
+
+        assertContentEquals(byteArrayOf(1, 2, 3), photoprism.cover("mmmmmmmm01"))
+        photoprism.cover("mmmmmmmm01")
+
+        assertEquals(1, server.requests.count { it.startsWith("/api/v1/photos?") && "s=mmmmmmmm01" in it }, "the first photo is looked up once")
+        assertNull(photoprism.cover("../etc"))
     }
 
     @Test

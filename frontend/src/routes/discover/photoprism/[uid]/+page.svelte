@@ -44,7 +44,9 @@
 </nav>
 
 <h1 class="mt-3 text-2xl font-semibold">{album.title}</h1>
-<p class="mt-1 text-sm text-gray-500">{album.photoCount} items</p>
+{#if album.photoCount != null}
+	<p class="mt-1 text-sm text-gray-500">{album.photoCount} items</p>
+{/if}
 {#if album.description}
 	<p class="mt-2 max-w-prose text-sm text-gray-700">{album.description}</p>
 {/if}

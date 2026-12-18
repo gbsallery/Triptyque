@@ -28,10 +28,11 @@ class FakePhotoprism {
             path == "/api/v1/albums" -> {
                 val body = when (query["type"]) {
                     "album" -> "[${album("aaaaaaaa01", "album", "Holidays", 3)},${album("aaaaaaaa02", "album", "Empty", 0)}]"
-                    "moment" -> "[${album("mmmmmmmm01", "moment", "Snow", 2)}]"
-                    "state" -> "[${album("ssssssss01", "state", "Yorkshire", 5)}]"
-                    "month" -> "[${album("cccccccc01", "month", "December 2023", 4)}]"
-                    "folder" -> "[]"
+                    // As Photoprism does, the collections it works out when opened report no photos.
+                    "moment" -> "[${album("mmmmmmmm01", "moment", "Snow", 0)}]"
+                    "state" -> "[${album("ssssssss01", "state", "Yorkshire", 0)}]"
+                    "month" -> "[${album("cccccccc01", "month", "December 2023", 0)}]"
+                    "folder" -> "[${album("ffffffff01", "folder", "01", 0)}]"
                     else -> "[]"
                 }
                 respond(body, HttpStatusCode.OK, json)
@@ -41,7 +42,13 @@ class FakePhotoprism {
                 val offset = query["offset"]!!.toInt()
                 val count = query["count"]!!.toInt()
                 val photos = (1..3).map {
-                    """{"UID":"p$it","Type":"${if (it == 3) "video" else "image"}","Title":"Photo $it","TakenAt":"2023-12-0${it}T10:00:00Z","Hash":"feed000$it","Width":4000,"Height":3000}"""
+                    if (it == 2) {
+                        // Some results name the thumbnail only on their files.
+                        """{"UID":"p2","Type":"image","Title":"Photo 2","TakenAt":"2023-12-02T10:00:00Z","Width":4000,"Height":3000,""" +
+                            """"Files":[{"Hash":"beef0001","Primary":false},{"Hash":"feed0002","Primary":true}]}"""
+                    } else {
+                        """{"UID":"p$it","Type":"${if (it == 3) "video" else "image"}","Title":"Photo $it","TakenAt":"2023-12-0${it}T10:00:00Z","Hash":"feed000$it","Width":4000,"Height":3000}"""
+                    }
                 }.drop(offset).take(count)
                 respond("[${photos.joinToString(",")}]", HttpStatusCode.OK, json)
             }

@@ -37,6 +37,7 @@ class Photoprism(
     private val lock = Mutex()
     @Volatile private var cached: Cached? = null
     @Volatile private var previewToken: String? = null
+    private val coverHashes = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     fun status(): PhotoprismStatus = store.load()?.let { PhotoprismStatus(true, it.url) } ?: PhotoprismStatus(false)
 
@@ -74,7 +75,9 @@ class Photoprism(
                     PhotoprismCollectionType(
                         type,
                         label,
-                        client.albums(credentials.url, credentials.appPassword, type, order).map(::toAlbum).filter { it.photoCount > 0 },
+                        client.albums(credentials.url, credentials.appPassword, type, order).map(::toAlbum)
+                            // Only albums have a real count: the other kinds are worked out when opened, and say 0.
+                            .filter { type != "album" || (it.photoCount ?: 0) > 0 },
                     )
                 }
             }.awaitAll()
@@ -89,6 +92,21 @@ class Photoprism(
         val album = toAlbum(client.album(credentials.url, credentials.appPassword, uid))
         val photos = client.photos(credentials.url, credentials.appPassword, uid, offset.coerceAtLeast(0), PAGE)
         return PhotoprismAlbumPage(album, photos.map(::toPhoto), nextOffset = if (photos.size == PAGE) offset + PAGE else null)
+    }
+
+    /**
+     * A collection's cover: its own cover photo if Photoprism names one (albums), otherwise its first photo
+     * (moments, places, months and folders have no cover of their own). The choice is remembered.
+     */
+    suspend fun cover(uid: String): ByteArray? {
+        if (!UID.matches(uid)) return null
+        val credentials = store.load() ?: return null
+        val hash = coverHashes[uid] ?: run {
+            val named = cached?.collections?.types?.flatMap { it.albums }?.firstOrNull { it.uid == uid }?.thumb
+            (named ?: client.photos(credentials.url, credentials.appPassword, uid, 0, 1).firstOrNull()?.let { toPhoto(it).hash })
+                ?.also { coverHashes[uid] = it }
+        } ?: return null
+        return thumbnail(hash)
     }
 
     /** A thumbnail, fetched from Photoprism (which is local, so it isn't kept). */
@@ -117,7 +135,7 @@ class Photoprism(
         type = raw.text("Type") ?: "album",
         title = raw.text("Title") ?: "Untitled",
         description = raw.text("Description") ?: raw.text("Caption"),
-        photoCount = raw.int("PhotoCount") ?: 0,
+        photoCount = raw.int("PhotoCount")?.takeIf { it > 0 || raw.text("Type") == "album" },
         thumb = raw.text("Thumb"),
     )
 
@@ -126,7 +144,11 @@ class Photoprism(
         type = raw.text("Type") ?: "image",
         title = raw.text("Title"),
         takenAt = raw.text("TakenAt"),
-        hash = raw.text("Hash"),
+        // Some results carry the thumbnail's hash only on their files: prefer the primary one.
+        hash = raw.text("Hash") ?: (raw["Files"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            .filterIsInstance<JsonObject>()
+            .sortedByDescending { (it["Primary"] as? JsonPrimitive)?.contentOrNull == "true" }
+            .firstNotNullOfOrNull { it.text("Hash") },
         width = raw.int("Width") ?: 0,
         height = raw.int("Height") ?: 0,
     )
