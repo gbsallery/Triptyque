@@ -22,7 +22,6 @@
 	// The form starts from the saved schedule and is reset to it after each save.
 	// svelte-ignore state_referenced_locally
 	let draft = $state<ScheduleUpdate>(draftOf(view.schedule));
-	let adding = $state('');
 	let saving = $state(false);
 	let error = $state<string | null>(null);
 	let now = $state(Date.now());
@@ -42,9 +41,11 @@
 		return () => clearInterval(timer);
 	});
 
-	function add() {
-		if (adding) draft.collections.push(adding);
-		adding = '';
+	/** Choosing a collection in the picker adds it straight away, and the picker goes back to its prompt. */
+	function add(e: Event & { currentTarget: HTMLSelectElement }) {
+		const name = e.currentTarget.value;
+		if (name && !draft.collections.includes(name)) draft.collections.push(name);
+		e.currentTarget.value = '';
 	}
 
 	async function save(next: ScheduleUpdate) {
@@ -91,6 +92,9 @@
 			</button>
 		</div>
 	</div>
+	{#if !view.schedule.enabled && draft.collections.length === 0}
+		<p class="mt-1 text-sm text-gray-500">Add a collection below to switch this schedule on.</p>
+	{/if}
 	{#if room.deviceIds.length === 0}
 		<p class="mt-1 text-sm text-gray-500">This room has no canvases yet.</p>
 	{/if}
@@ -181,21 +185,13 @@
 		<select
 			id={`add-${room.id}`}
 			class="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1.5 text-sm"
-			bind:value={adding}
+			onchange={add}
 		>
-			<option value="">Add a collection…</option>
+			<option value="">Add a collection to play…</option>
 			{#each choices as name (name)}
 				<option value={name}>{name} ({sizes.get(name)})</option>
 			{/each}
 		</select>
-		<button
-			type="button"
-			class="rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50"
-			disabled={!adding}
-			onclick={add}
-		>
-			Add
-		</button>
 	</div>
 
 	<div class="mt-5 grid gap-4 text-sm sm:grid-cols-3">
