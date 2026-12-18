@@ -2,6 +2,7 @@ package uk.co.sallery.triptyque
 
 import uk.co.sallery.triptyque.models.CuratedItem
 import uk.co.sallery.triptyque.logic.CurationSources
+import uk.co.sallery.triptyque.logic.ConfirmingFrames
 import uk.co.sallery.triptyque.logic.Curation
 import uk.co.sallery.triptyque.logic.PhotoprismUploads
 import uk.co.sallery.triptyque.logic.UploadingFrames
@@ -68,7 +69,13 @@ fun Application.module() {
     val uploads = PhotoprismUploads(dataDir, photoprism, devices)
     lateinit var scheduler: Scheduler
     val curation = Curation(CurationStore(dataDir), curationSources(library, discover, devices, photoprism), usedBy = { scheduler.roomsUsing(it) })
-    val frames = UploadingFrames(MeuralFrames(devices), curation::photo, uploads::upload)
+    val ips = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    val currentItem: suspend (Long) -> Long? = { deviceId ->
+        val ip = ips[deviceId] ?: devices.list().firstOrNull { it.id == deviceId }?.localIp?.takeIf { it.isNotBlank() }
+            ?.also { ips[deviceId] = it }
+        ip?.let { local.galleryStatus(it).currentItem }
+    }
+    val frames = UploadingFrames(ConfirmingFrames(MeuralFrames(devices), currentItem), curation::photo, uploads::upload)
     scheduler = Scheduler(rooms, frames, curation::playableItems, ScheduleStore(dataDir))
     launch {
         // Schedules made before Triptyque Collections named Library collections: carry each over to a collection.
