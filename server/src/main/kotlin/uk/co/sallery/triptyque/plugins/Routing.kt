@@ -190,6 +190,17 @@ fun Application.configureRouting(
                 get("/thumbs/{hash}") { call.respondJpeg(photoprism.thumbnail(call.parameters["hash"]!!)) }
             }
 
+            get("/sd-cards") { call.respond(control.sdCards()) }
+            post("/devices/{deviceId}/sd-card/play") {
+                val id = call.parameters["deviceId"]?.toLongOrNull()
+                if (id == null) {
+                    call.respond(HttpStatusCode.BadRequest, ApiError("Canvas ids are numbers"))
+                    return@post
+                }
+                control.playSdCard(id)
+                call.respond(HttpStatusCode.NoContent)
+            }
+
             route("/schedules") {
                 get { call.respond(scheduler.list()) }
                 get("/plays") { call.respond(scheduler.plays()) }

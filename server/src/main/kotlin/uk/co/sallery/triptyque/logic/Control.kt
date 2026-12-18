@@ -1,5 +1,10 @@
 package uk.co.sallery.triptyque.logic
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import uk.co.sallery.triptyque.models.CanvasSdCard
+import uk.co.sallery.triptyque.models.SdCards
 import uk.co.sallery.triptyque.meural.LocalMeural
 import uk.co.sallery.triptyque.meural.LocalMeuralException
 import uk.co.sallery.triptyque.meural.Swipe
@@ -37,6 +42,32 @@ class Control(private val devices: Devices, private val local: LocalMeural) {
         if (!current.saved) throw RefusedException("\"$name\" isn't saved on the canvas, so there is nothing to forget")
         onCanvas(deviceId) { ip -> local.forgetNetwork(ip, name) }
         return networks(deviceId)
+    }
+
+    /** The videos on every canvas's SD card. Canvases without a card are left out. */
+    suspend fun sdCards(): SdCards = coroutineScope {
+        val found = devices.list().filter { !it.localIp.isNullOrBlank() }.map { device ->
+            async {
+                device to runCatching {
+                    val ip = device.localIp!!
+                    local.sdCard(ip)?.let { card ->
+                        CanvasSdCard(device.id, device.name, card.videos, playing = local.galleryStatus(ip).currentGallery?.toString() == card.galleryId)
+                    }
+                }
+            }
+        }.awaitAll()
+        SdCards(
+            cards = found.mapNotNull { it.second.getOrNull() }.filter { it.videos.isNotEmpty() },
+            unreachable = found.filter { it.second.isFailure }.associate { (device, result) ->
+                device.name to (result.exceptionOrNull()?.message ?: "No answer")
+            },
+        )
+    }
+
+    /** Starts a canvas playing the videos on its SD card. */
+    suspend fun playSdCard(deviceId: Long) = onCanvas(deviceId) { ip ->
+        val card = local.sdCard(ip) ?: throw RefusedException("This canvas has no SD card")
+        local.playSdCard(ip, card.galleryId)
     }
 
     private suspend fun <T> onCanvas(deviceId: Long, action: suspend (ip: String) -> T): T {

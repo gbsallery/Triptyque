@@ -87,3 +87,16 @@ What a "SD card" collection could therefore be:
 2. **Playing from Triptyque**: a Play button and/or schedules that include SD-card videos, sending the local
    commands above to the right canvas. Needs a test on a real canvas to confirm `change_item`, and schedules would
    need to know an SD-card video belongs to one canvas only.
+
+### Playing them (tested on Dining Room middle, with permission)
+
+- `control_command/change_gallery/1` starts the canvas on its card, carrying on from the video it played last:
+  afterwards `get_gallery_status_json` reports gallery 1 and `control_check/video/` reports `true`.
+- `control_command/change_item/<key>` is accepted and sets `current_item` to the key, but `control_check/video/`
+  then reports `false` (and stayed `false` for 30 s), so whether it plays that video is unconfirmed: someone
+  needs to watch the canvas while it's sent. Choosing an item first and then the gallery doesn't help: the
+  gallery switch resumes the last-played video regardless.
+- A schedule's cloud "show item" takes the canvas off its card again.
+
+Built (TRI-5, follow-up): the Library's **SD cards** page lists each canvas's videos (no previews) and a **Play**
+button sends `change_gallery`. Playing a particular video waits on the observation above.

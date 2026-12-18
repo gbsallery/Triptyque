@@ -50,6 +50,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ApplicationTest {
     private val dataDir = createTempDirectory("triptyque-app-test")
@@ -71,6 +72,15 @@ class ApplicationTest {
                     """{"name":"Neighbour","register":false,"status":false,"signal":"60"},""" +
                     """{"name":"Old","register":true,"status":false,"signal":"20"},""" +
                     """{"name":"Home","register":true,"status":true,"signal":"90"}]}""",
+            )
+            request.url.encodedPath.endsWith("get_galleries_json/") -> respond(
+                """{"status":"pass","response":[{"id":5,"name":"Recents","type":"images"},""" +
+                    """{"id":"1","name":"meural1","type":"external"}]}""",
+            )
+            request.url.encodedPath.endsWith("get_frame_items_by_gallery_json/1/") -> respond(
+                """{"status":"pass","response":[""" +
+                    """{"author":"External","title":"Lake district rain.mp4","src":"","type":"video","id":2,"key":1,"external_id":"1"},""" +
+                    """{"author":"External","title":"Silbury Hill.mp4","src":"","type":"video","id":2,"key":2,"external_id":"2"}]}""",
             )
             request.url.encodedPath.endsWith("delete_wifi_connection/") -> respond("""{"status":"pass","response":"ok"}""")
             request.url.encodedPath.endsWith("control_check/system/") -> respond(
@@ -460,5 +470,19 @@ class ApplicationTest {
         assertContains(client.get("/api/photoprism/albums/aaaaaaaa01").bodyAsText(), "Photo 3")
         assertEquals(HttpStatusCode.OK, client.get("/api/photoprism/thumbs/feed0001").status)
         assertEquals(HttpStatusCode.NotFound, client.get("/api/photoprism/thumbs/feed0099").status)
+    }
+
+    @Test
+    fun `sd card videos are listed per canvas, and a canvas can be set playing its card`() = testApplication {
+        app()
+        signIn("secret")
+
+        val cards = client.get("/api/sd-cards").bodyAsText()
+        assertContains(cards, "Silbury Hill.mp4")
+        assertContains(cards, "\"playing\":false")
+
+        assertEquals(HttpStatusCode.NoContent, client.post("/api/devices/1/sd-card/play").status)
+        assertTrue(canvasRequests.any { it.endsWith("/remote/control_command/change_gallery/1") })
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/devices/999/sd-card/play").status)
     }
 }

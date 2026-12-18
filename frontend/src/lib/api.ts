@@ -126,6 +126,15 @@ export type CanvasNetwork = {
 	canForget: boolean;
 };
 
+export type SdVideo = { key: number; title: string };
+export type CanvasSdCard = {
+	deviceId: number;
+	deviceName: string;
+	videos: SdVideo[];
+	playing: boolean;
+};
+export type SdCards = { cards: CanvasSdCard[]; unreachable: Record<string, string> };
+
 export type PhotoprismStatus = { connected: boolean; url: string | null };
 
 export type PhotoprismAlbum = {

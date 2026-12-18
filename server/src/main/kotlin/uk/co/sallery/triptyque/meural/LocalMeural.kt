@@ -15,6 +15,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -45,6 +46,12 @@ data class CanvasSystem(
     /** Which way up the canvas is, by its accelerometer: "landscape" or "portrait". */
     val orientation: String? = null,
 )
+
+/** A video on a canvas's SD card; [key] is its place on the card. */
+@Serializable
+data class SdVideo(val key: Int, val title: String)
+
+data class SdCard(val galleryId: String, val name: String?, val videos: List<SdVideo>)
 
 /**
  * A Wi-Fi network as the canvas sees it. [saved] networks are the ones it remembers (and will rejoin);
@@ -95,6 +102,27 @@ class LocalMeural(
 
     suspend fun swipe(ip: String, direction: Swipe) {
         command(ip, "control_command/set_key/${direction.name.lowercase()}/")
+    }
+
+    /**
+     * The videos on the canvas's SD card (its gallery of type "external"), or null if it has no card.
+     * The canvas lists them by name only: it won't hand the files over.
+     */
+    suspend fun sdCard(ip: String): SdCard? {
+        val galleries = read(ip, "get_galleries_json/") as? JsonArray ?: return null
+        val card = galleries.filterIsInstance<JsonObject>().firstOrNull { it.string("type") == "external" } ?: return null
+        val galleryId = card.string("id") ?: return null
+        val items = read(ip, "get_frame_items_by_gallery_json/$galleryId/") as? JsonArray ?: JsonArray(emptyList())
+        val videos = items.filterIsInstance<JsonObject>().mapNotNull { item ->
+            val key = item.string("key")?.toIntOrNull() ?: return@mapNotNull null
+            SdVideo(key, item.string("title") ?: "Video $key")
+        }
+        return SdCard(galleryId, card.string("name"), videos)
+    }
+
+    /** Starts the canvas playing its SD card (it carries on from the video it played last). */
+    suspend fun playSdCard(ip: String, galleryId: String) {
+        command(ip, "control_command/change_gallery/$galleryId")
     }
 
     /** Asks the canvas what it is showing. */

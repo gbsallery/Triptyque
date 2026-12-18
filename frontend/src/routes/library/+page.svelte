@@ -216,6 +216,20 @@
 			{#each collections as c (c.name)}
 				<li>{@render collectionCard(c.name, c.count, c.previews, collectionUrl(c.name))}</li>
 			{/each}
+			{#if shape.kind !== 'still'}
+				<li>
+					<a class="group block" href={resolve('/library/sd-cards')}>
+						<div
+							class="flex aspect-square items-center justify-center rounded bg-gray-800 text-5xl text-white ring-gray-300 group-hover:ring-2"
+							aria-hidden="true"
+						>
+							▶
+						</div>
+						<p class="mt-1.5 text-sm font-medium">SD cards</p>
+						<p class="text-xs text-gray-500">Videos on the canvases themselves</p>
+					</a>
+				</li>
+			{/if}
 		</ul>
 	{:else}
 		<p class="mt-3 text-sm text-gray-500">
