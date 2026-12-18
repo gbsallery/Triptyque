@@ -1,14 +1,53 @@
-export type Status = {
+export type Status = { name: string; status: string };
+
+export type Account = { connected: boolean; username?: string | null };
+
+export type Device = {
+	id: number;
 	name: string;
-	status: string;
-	meuralApi: string;
+	status: string | null;
+	orientation: string | null;
+	localIp: string | null;
+	/** Thumbnail of what the canvas is currently showing. */
+	currentImage: string | null;
 };
 
-/** Calls the Kotlin server. Paths are relative to /api, which Vite proxies in development. */
-export async function api<T>(path: string, fetcher: typeof fetch = fetch): Promise<T> {
-	const response = await fetcher(`/api/${path.replace(/^\//, '')}`);
-	if (!response.ok) {
-		throw new Error(`API ${path} failed: ${response.status}`);
+/** An error response from the Kotlin server, carrying its HTTP status and message. */
+export class ApiError extends Error {
+	constructor(
+		readonly status: number,
+		message: string
+	) {
+		super(message);
 	}
-	return (await response.json()) as T;
+}
+
+/**
+ * Calls the Kotlin server. Paths are relative to /api, which Vite proxies in development.
+ * Throws an ApiError for any non-2xx response.
+ */
+export async function api<T>(
+	path: string,
+	options: { method?: string; body?: unknown; fetcher?: typeof fetch } = {}
+): Promise<T> {
+	const { method = 'GET', body, fetcher = fetch } = options;
+	const response = await fetcher(`/api/${path.replace(/^\//, '')}`, {
+		method,
+		headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+		body: body === undefined ? undefined : JSON.stringify(body)
+	});
+	if (!response.ok) {
+		throw new ApiError(response.status, await errorMessage(response, path));
+	}
+	return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+async function errorMessage(response: Response, path: string): Promise<string> {
+	try {
+		const body = (await response.json()) as { error?: string };
+		if (body.error) return body.error;
+	} catch {
+		// Not JSON: fall through to a generic message.
+	}
+	return `API ${path} failed: ${response.status}`;
 }

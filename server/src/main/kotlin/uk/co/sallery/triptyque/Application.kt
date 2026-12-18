@@ -1,19 +1,32 @@
 package uk.co.sallery.triptyque
 
 import io.ktor.server.application.Application
+import uk.co.sallery.triptyque.dao.CredentialStore
+import uk.co.sallery.triptyque.logic.Devices
+import uk.co.sallery.triptyque.meural.MeuralClient
 import uk.co.sallery.triptyque.meural.MeuralConfig
 import uk.co.sallery.triptyque.plugins.configureHttp
 import uk.co.sallery.triptyque.plugins.configureRouting
 import uk.co.sallery.triptyque.plugins.configureSerialization
+import kotlin.io.path.Path
 
 fun main(args: Array<String>): Unit = io.ktor.server.netty.EngineMain.main(args)
 
 @Suppress("unused") // Referenced in application.conf
 fun Application.module() {
-    val allowedHosts = environment.config.property("triptyque.allowedHosts").getList()
-    val meural = MeuralConfig(baseUrl = environment.config.property("meural.baseUrl").getString())
+    val config = environment.config
+    val meural = MeuralClient(MeuralConfig(baseUrl = config.property("meural.baseUrl").getString()))
+    val store = CredentialStore(Path(config.property("triptyque.dataDir").getString()))
 
+    triptyque(
+        allowedHosts = config.property("triptyque.allowedHosts").getList(),
+        devices = Devices(meural, store),
+    )
+}
+
+/** Wires the application from its collaborators, so tests can supply their own. */
+fun Application.triptyque(allowedHosts: List<String>, devices: Devices) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(meural)
+    configureRouting(devices)
 }

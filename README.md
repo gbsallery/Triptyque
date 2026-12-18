@@ -25,6 +25,13 @@ npm install
 npm run dev -- --open        # http://localhost:5173, proxies /api to :8080
 ```
 
+Open **Devices** and sign in with your Meural account to discover your canvases; the home page then
+shows what each one is currently displaying.
+
+Triptyque keeps local state in `~/.triptyque` (override with `TRIPTYQUE_DATA_DIR`). The Meural sign-in is
+stored there as `meural-credentials.json`, readable only by you. It holds your email and the API token,
+never your password. Use **Disconnect** on the Devices page to delete it.
+
 Set `API_URL` to point the dev proxy elsewhere, and `MEURAL_BASE_URL` to override the Meural API base URL.
 
 ## Checks
