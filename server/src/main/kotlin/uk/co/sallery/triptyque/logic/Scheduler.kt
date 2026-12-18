@@ -79,7 +79,8 @@ class Scheduler(
 ) {
     private val log = LoggerFactory.getLogger(Scheduler::class.java)
     private val lock = Mutex()
-    private var file: ScheduleFile = store.load()
+    // Replaced whole (never changed in place), so the views can read it without waiting for a change to finish.
+    @Volatile private var file: ScheduleFile = store.load()
     private var plays: Map<Long, PlayCount> = store.loadPlays().plays.associateBy { it.itemId }
 
     /** Rooms whose canvases have all been given something since Triptyque started or the schedule was switched on. */
@@ -101,11 +102,13 @@ class Scheduler(
     }
 
     /** Every room's schedule, including the empty, switched-off schedules of rooms that don't have one yet. */
-    suspend fun list(): List<ScheduleView> = lock.withLock { rooms.list().map { viewOf(it.id) } }
+    // Views don't wait for the lock: a change can hold it for a minute or more while canvases answer, and the
+    // page should meanwhile show each canvas's new item as soon as it's confirmed.
+    fun list(): List<ScheduleView> = rooms.list().map { viewOf(it.id) }
 
-    suspend fun view(roomId: String): ScheduleView = lock.withLock {
+    fun view(roomId: String): ScheduleView {
         room(roomId)
-        viewOf(roomId)
+        return viewOf(roomId)
     }
 
     suspend fun update(roomId: String, update: ScheduleUpdate): ScheduleView = lock.withLock {
@@ -282,10 +285,22 @@ class Scheduler(
             picks += deviceId to item
             planned = next.copy(shown = next.shown + item.id)
         }
+        // Each canvas is recorded as soon as it confirms, so the page keeps up with canvases that answer at
+        // different speeds (the caller holds the lock; this guards the parallel sends against each other).
+        val progress = Mutex()
+        var recorded = run
         val sent = coroutineScope {
             picks.map { (deviceId, item) ->
                 async {
                     (deviceId to item).takeIf { attempt(room, problems, deviceId, "show item ${item.id}") { frames.show(deviceId, item.id) } }
+                        ?.also {
+                            progress.withLock {
+                                recorded = recorded.copy(
+                                    displays = recorded.displays.filter { it.deviceId != deviceId } + DisplayState(deviceId, item.id, now, now),
+                                )
+                                save(file.schedules, recorded, room.id)
+                            }
+                        }
                 }
             }.awaitAll()
                 .filterNotNull()
@@ -324,11 +339,11 @@ class Scheduler(
      * Meural takes up to a minute over it, so once [start]ed this returns at once and the change follows.
      */
     suspend fun advance(roomId: String): ScheduleView {
-        lock.withLock {
-            room(roomId)
-            if (!scheduleOf(roomId).enabled) throw ScheduleException("Switch the schedule on first")
-            if (runOf(roomId)?.held.isNullOrEmpty()) throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
-        }
+        // Checked without the lock, so the request answers at once even while a change is under way; the
+        // advance itself waits its turn in the background.
+        room(roomId)
+        if (!scheduleOf(roomId).enabled) throw ScheduleException("Switch the schedule on first")
+        if (runOf(roomId)?.held.isNullOrEmpty()) throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
         val background = scope ?: return advanceNow(roomId)
         background.launch {
             try {
@@ -338,7 +353,7 @@ class Scheduler(
                 errors[roomId] = e.message ?: e::class.simpleName ?: "Unknown error"
             }
         }
-        return lock.withLock { viewOf(roomId) }
+        return viewOf(roomId)
     }
 
     private suspend fun advanceNow(roomId: String): ScheduleView = lock.withLock {

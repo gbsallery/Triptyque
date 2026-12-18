@@ -1,5 +1,6 @@
 package uk.co.sallery.triptyque.logic
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -41,8 +42,13 @@ class SchedulerTest {
             )
         }
 
+        /** Canvases that take their time: a send to one waits until [slow] is completed. */
+        val slowCanvases = mutableSetOf<Long>()
+        var slow = kotlinx.coroutines.CompletableDeferred<Unit>()
+
         override suspend fun show(deviceId: Long, itemId: Long) {
             if (deviceId in failing) throw IllegalStateException("Request timeout has expired")
+            if (deviceId in slowCanvases) slow.await()
             shown += deviceId to itemId
         }
 
@@ -388,5 +394,28 @@ class SchedulerTest {
         scheduler().migrate(isCollection = { it == "known-id" }) { name -> "id-for-$name" }
 
         assertEquals(listOf("id-for-Sea", "known-id"), scheduler().view(roomId).schedule.collections)
+    }
+
+    @Test
+    fun `while a slow canvas holds up a change, the view already shows the canvases that answered`() = runTest {
+        val roomId = room(1, 3)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+        val before = scheduler.view(roomId).displays.associate { it.deviceId to it.itemId }
+
+        frames.slowCanvases += 3L
+        frames.slow = kotlinx.coroutines.CompletableDeferred()
+        clock.seconds += 301
+        val change = backgroundScope.launch { scheduler.tick() }
+        testScheduler.runCurrent()
+
+        val during = scheduler.view(roomId).displays.associate { it.deviceId to it.itemId }
+        assertTrue(during.getValue(1) != before.getValue(1), "canvas 1 answered, so its new item shows")
+        assertEquals(before.getValue(3), during.getValue(3), "canvas 3 hasn't answered yet")
+
+        frames.slow.complete(Unit)
+        change.join()
+        assertTrue(scheduler.view(roomId).displays.single { it.deviceId == 3L }.itemId != before.getValue(3))
     }
 }
