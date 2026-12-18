@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device } from './api';
-import { roomOf, roomTabs, UNASSIGNED, type Room } from './rooms';
+import { move, roomOf, roomTabs, UNASSIGNED, type Room } from './rooms';
 
 const device = (id: number, name: string): Device => ({
 	id,
@@ -24,6 +24,15 @@ describe('roomTabs', () => {
 
 		expect(tabs.map((t) => t.name)).toEqual(['Dining', 'Landing']);
 		expect(tabs[0].devices.map((d) => d.name)).toEqual(['Left', 'Middle', 'Right']);
+	});
+
+	it('keeps a hand-arranged order over the one names suggest', () => {
+		const tabs = roomTabs(
+			[{ id: 'd', name: 'Dining', deviceIds: [3, 1, 2], ordered: true }],
+			devices
+		);
+
+		expect(tabs[0].devices.map((d) => d.name)).toEqual(['Right', 'Left', 'Middle']);
 	});
 
 	it('keeps the assigned order when the names suggest none', () => {
@@ -53,5 +62,19 @@ describe('roomOf', () => {
 		const rooms: Room[] = [{ id: 'd', name: 'Dining', deviceIds: [1] }];
 		expect(roomOf(rooms, 1)?.name).toBe('Dining');
 		expect(roomOf(rooms, 2)).toBeUndefined();
+	});
+});
+
+describe('move', () => {
+	it('moves an item forwards and backwards', () => {
+		expect(move([1, 2, 3], 0, 2)).toEqual([2, 3, 1]);
+		expect(move([1, 2, 3], 2, 0)).toEqual([3, 1, 2]);
+		expect(move([1, 2, 3], 1, 1)).toEqual([1, 2, 3]);
+	});
+
+	it('clamps the target and ignores an unknown source', () => {
+		expect(move([1, 2, 3], 0, 9)).toEqual([2, 3, 1]);
+		expect(move([1, 2, 3], 1, -1)).toEqual([2, 1, 3]);
+		expect(move([1, 2, 3], 5, 0)).toEqual([1, 2, 3]);
 	});
 });

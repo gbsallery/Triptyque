@@ -42,6 +42,16 @@ class Rooms(private val store: RoomStore) {
         updated to updated
     }
 
+    /** Arranges [id]'s canvases in [deviceIds] order, which must name exactly the canvases already in it. */
+    suspend fun reorder(id: String, deviceIds: List<Long>): Room = update { rooms ->
+        val room = rooms.find(id)
+        if (deviceIds.size != room.deviceIds.size || deviceIds.toSet() != room.deviceIds.toSet()) {
+            throw RoomException("The new order must list exactly the canvases in ${room.name}")
+        }
+        val arranged = room.copy(deviceIds = deviceIds, ordered = true)
+        rooms.map { if (it.id == id) arranged else it } to arranged
+    }
+
     private suspend fun <T> update(change: (List<Room>) -> Pair<List<Room>, T>): T = lock.withLock {
         val (rooms, result) = change(store.load())
         store.save(rooms)

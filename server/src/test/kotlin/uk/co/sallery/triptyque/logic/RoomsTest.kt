@@ -78,4 +78,42 @@ class RoomsTest {
 
         assertEquals(emptyList(), rooms.list())
     }
+
+    @Test
+    fun `a room's canvases can be rearranged, and the order survives a restart`() = runTest {
+        val dining = rooms.create("Dining room")
+        for (device in listOf(57042L, 68687L, 68688L)) rooms.assign(device, dining.id)
+        assertEquals(false, rooms.list().single().ordered)
+
+        rooms.reorder(dining.id, listOf(68688L, 57042L, 68687L))
+
+        val saved = Rooms(RoomStore(dir)).list().single()
+        assertEquals(listOf(68688L, 57042L, 68687L), saved.deviceIds)
+        assertTrue(saved.ordered)
+    }
+
+    @Test
+    fun `a newly assigned canvas joins the end of an arranged room`() = runTest {
+        val dining = rooms.create("Dining room")
+        rooms.assign(1, dining.id)
+        rooms.assign(2, dining.id)
+        rooms.reorder(dining.id, listOf(2, 1))
+
+        rooms.assign(3, dining.id)
+
+        assertEquals(listOf(2L, 1L, 3L), rooms.list().single().deviceIds)
+    }
+
+    @Test
+    fun `a new order must name exactly the room's canvases`() = runTest {
+        val dining = rooms.create("Dining room")
+        rooms.assign(1, dining.id)
+        rooms.assign(2, dining.id)
+
+        assertFailsWith<RoomException> { rooms.reorder(dining.id, listOf(1)) }
+        assertFailsWith<RoomException> { rooms.reorder(dining.id, listOf(1, 2, 3)) }
+        assertFailsWith<RoomException> { rooms.reorder(dining.id, listOf(1, 1)) }
+        assertFailsWith<RoomException> { rooms.reorder("nope", listOf(1, 2)) }
+        assertEquals(listOf(1L, 2L), rooms.list().single().deviceIds)
+    }
 }

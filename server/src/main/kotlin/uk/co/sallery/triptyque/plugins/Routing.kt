@@ -36,6 +36,7 @@ import uk.co.sallery.triptyque.meural.Swipe
 import uk.co.sallery.triptyque.models.ApiError
 import uk.co.sallery.triptyque.models.ChallengeAnswer
 import uk.co.sallery.triptyque.models.RoomAssignment
+import uk.co.sallery.triptyque.models.RoomOrder
 import uk.co.sallery.triptyque.models.RoomRequest
 import uk.co.sallery.triptyque.models.SignInRequest
 
@@ -156,6 +157,9 @@ fun Application.configureRouting(
                 get { call.respond(rooms.list()) }
                 post { call.respond(HttpStatusCode.Created, rooms.create(call.receive<RoomRequest>().name)) }
                 patch("/{id}") { call.respond(rooms.rename(call.parameters["id"]!!, call.receive<RoomRequest>().name)) }
+                put("/{id}/order") {
+                    call.respond(rooms.reorder(call.parameters["id"]!!, call.receive<RoomOrder>().deviceIds))
+                }
                 delete("/{id}") {
                     rooms.delete(call.parameters["id"]!!)
                     call.respond(HttpStatusCode.NoContent)

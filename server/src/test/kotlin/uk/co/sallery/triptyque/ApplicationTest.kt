@@ -211,6 +211,21 @@ class ApplicationTest {
     }
 
     @Test
+    fun `a room's canvases can be arranged`() = testApplication {
+        app()
+        val id = postJson("/api/rooms", """{"name":"Dining"}""").field("id")!!
+        sendJson("PUT", "/api/devices/1/room", """{"roomId":"$id"}""")
+        sendJson("PUT", "/api/devices/2/room", """{"roomId":"$id"}""")
+
+        val arranged = sendJson("PUT", "/api/rooms/$id/order", """{"deviceIds":[2,1]}""")
+
+        assertEquals(HttpStatusCode.OK, arranged.status)
+        assertContains(client.get("/api/rooms").bodyAsText(), """"deviceIds":[2,1],"ordered":true""")
+        assertEquals(HttpStatusCode.BadRequest, sendJson("PUT", "/api/rooms/$id/order", """{"deviceIds":[2]}""").status)
+        assertEquals(HttpStatusCode.NotFound, sendJson("PUT", "/api/rooms/nope/order", """{"deviceIds":[]}""").status)
+    }
+
+    @Test
     fun `room mistakes are reported`() = testApplication {
         app()
         postJson("/api/rooms", """{"name":"Landing"}""")
