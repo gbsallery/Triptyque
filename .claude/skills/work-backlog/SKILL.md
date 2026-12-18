@@ -1,6 +1,6 @@
 ---
 name: work-backlog
-description: Pick up the next Triptyque YouTrack card from the TRI Backlog, in priority order, and either complete it (Develop → Review, committed and pushed to main) or, if it is too vague, post clarifying questions on the card. Use when idle, when asked to "work the backlog", "pick up the next card", or as the body of a /loop.
+description: Pick up the next Triptyque YouTrack card from the TRI Backlog, in the order shown on the TRI Kanban board, and either complete it (Develop → Review, committed and pushed to main) or, if it is too vague, post clarifying questions on the card. Use when idle, when asked to "work the backlog", "pick up the next card", or as the body of a /loop.
 ---
 
 # Work the TRI backlog
@@ -14,15 +14,25 @@ search again: never work from a list fetched before the last card, and never wai
 
 ## 1. Find candidate cards
 
-Search YouTrack (`mcp__youtrack__search_issues`, return fields `Priority`, `Stage`, `Assignee`):
+Work cards **in the order they are shown, top to bottom, in the Backlog column of the TRI Kanban board**
+(https://burp.myjetbrains.com/youtrack/projects/TRI/agiles/). The user arranges that column by hand, so
+its order is the priority: it overrides the Priority field and creation dates.
 
-```
-project: TRI Stage: Backlog
-```
+1. List the Backlog (`mcp__youtrack__search_issues`, return fields `Priority`, `Stage`, `Assignee`;
+   page through if `hasNextPage` is true):
 
-Order the results yourself, highest priority first, by the project's Priority values:
-**Show-stopper → Critical → Major → Normal → Minor**. Break ties by oldest `createdAt`.
-Page through results if `hasNextPage` is true.
+   ```
+   project: TRI Stage: Backlog
+   ```
+
+2. Get the board's card order. The YouTrack MCP search can't sort by board position, so read it
+   from YouTrack's REST API (see **Board order** below): the board's Backlog column, cards top to bottom.
+   Order the Backlog by that. Cards that are in the Backlog but not on the board go last, by the
+   fallback order.
+
+3. **Fallback**, only when the board order can't be read: highest priority first
+   (**Show-stopper → Critical → Major → Normal → Minor**), ties by oldest `createdAt`. Say in the
+   end-of-pass report that the board order wasn't available and why.
 
 If nothing is in Backlog, say so in one line and stop.
 
@@ -85,3 +95,11 @@ A skill can't wake itself. To keep it running in an open session, use `/loop /wo
 only to an idle backlog: then choose a long wait (20–30 minutes) before the next check. Also run a
 pass straight away, without waiting for the loop, whenever other work (such as a card the user asked
 for directly) finishes.
+
+## Board order
+
+The board lives at https://burp.myjetbrains.com/youtrack/projects/TRI/agiles/. Its manual card order
+comes from the REST API (`/youtrack/api/agiles` to find the TRI board and its current sprint, then that
+sprint's board: the Backlog column's cards, in order). Reading it needs YouTrack API access from this
+machine; until that is set up, use the fallback order in step 1.
+
