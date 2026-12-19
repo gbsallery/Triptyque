@@ -11,7 +11,9 @@
 </script>
 
 <nav class="text-sm" aria-label="Breadcrumb">
-	<a class="text-gray-600 underline hover:text-gray-900" href={resolve('/discover')}>Discover</a>
+	<a class="text-gray-600 underline hover:text-gray-900" href={resolve('/library/membership')}>
+		Meural membership
+	</a>
 	<span class="text-gray-400">/</span>
 	<span class="font-medium">{playlist.name}</span>
 </nav>

@@ -34,7 +34,9 @@ Use **Rooms** to create rooms and put each canvas in one; the home page then has
 Triptyque keeps local state in `~/.triptyque` (override with `TRIPTYQUE_DATA_DIR`). The Meural sign-in is
 stored there as `meural-credentials.json`, readable only by you. It holds your email and the Meural access
 and refresh tokens, never your password. Access tokens are refreshed automatically. Use **Disconnect** on the Devices page to delete it.
-Rooms are kept alongside, in `rooms.json`. The **Library** listing is cached in `library.json` (refreshed
+Rooms are kept alongside, in `rooms.json`. The **Library** page has three tabs: **Meural membership**
+(Meural's catalogue of playlists), **Photoprism**, and **Meural cloud** (your own Meural items, plus the
+canvases' SD cards). The Meural cloud listing is cached in `library.json` (refreshed
 in the background when over a day old, or on demand), with thumbnails in `thumbs/`.
 
 Set `API_URL` to point the dev proxy elsewhere. `MEURAL_BASE_URL`, `NETGEAR_COGNITO_URL` and
@@ -100,8 +102,8 @@ signal and when Meural's online service last heard from it, with the likely caus
 
 The Curation page holds Triptyque Collections: your own selections, made from Library collections,
 Meural playlists and single artworks, and Photoprism albums, moments, places, months and folders, less
-any items you leave out. Add a playlist, a Photoprism collection or an artwork from its own page (Discover,
-or an artwork's details in the Library). Schedules play these collections.
+any items you leave out. Add a playlist, a Photoprism collection or an artwork from its own page in the
+Library (or an artwork's details on its Meural cloud tab). Schedules play these collections.
 
 - Library collections are read live; other sources are read when added and every six hours after, and what
   they held is kept (`curation-items.json`), so schedules don't wait on a slow source or lose its items.
@@ -135,5 +137,5 @@ canvas out of the room) puts the canvas's own settings back.
 
 The **Devices** page can connect a Photoprism server with an app password (create one in Photoprism under
 Settings → Account → Apps and Devices). It is kept in `~/.triptyque/photoprism.json`, readable only by you, and
-never sent back to the browser. Discover's **Photoprism** tab then browses its albums, moments, places, months
+never sent back to the browser. The Library's **Photoprism** tab then browses its albums, moments, places, months
 (Calendar) and folders; thumbnails are fetched through the server.

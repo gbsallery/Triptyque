@@ -42,7 +42,7 @@
 	const collections = $derived(collectionSummaries(shaped));
 	/** A picture from each of the first few collections, so "All items" looks like the mix it is. */
 	const allPreviews = $derived([...new Set(collections.map((c) => c.previews[0]))].slice(0, 4));
-	const libraryUrl = resolve('/library');
+	const libraryUrl = resolve('/library/cloud');
 	const collectionUrl = (name: string) => `${libraryUrl}?collection=${encodeURIComponent(name)}`;
 	const matches = $derived(filterLibrary(shaped, query, collection));
 	const visible = $derived(matches.slice(0, shown));
@@ -99,7 +99,7 @@
 </script>
 
 <div class="flex flex-wrap items-baseline justify-between gap-4">
-	<h1 class="text-2xl font-semibold">Library</h1>
+	<h1 class="text-2xl font-semibold">Meural cloud</h1>
 	<div class="flex items-center gap-4 text-sm text-gray-500">
 		{#if updated}<span>Updated {updated}</span>{/if}
 		<button
@@ -154,7 +154,7 @@
 {/if}
 
 {#if library.items.length > 0}
-	<!-- Collection links add a query to the resolved /library path, which resolve() can't express. -->
+	<!-- Collection links add a query to the resolved /library/cloud path, which resolve() can't express. -->
 	<!-- eslint-disable svelte/no-navigation-without-resolve -->
 	{#if collection != null || all}
 		<nav class="mt-6 text-sm" aria-label="Breadcrumb">
@@ -223,7 +223,7 @@
 			{/each}
 			{#if shape.kind !== 'still'}
 				<li>
-					<a class="group block" href={resolve('/library/sd-cards')}>
+					<a class="group block" href={resolve('/library/cloud/sd-cards')}>
 						<div
 							class="flex aspect-square items-center justify-center rounded bg-gray-800 text-5xl text-white ring-gray-300 group-hover:ring-2"
 							aria-hidden="true"
@@ -284,7 +284,7 @@
 	<LibraryItemDialog item={open} onclose={() => (open = null)} />
 {/if}
 
-<!-- Collection links are the resolved /library path plus a query; see above. -->
+<!-- Collection links are the resolved /library/cloud path plus a query; see above. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 {#snippet collectionCard(name: string, count: number, previews: number[], href: string)}
 	<a class="group block" {href}>

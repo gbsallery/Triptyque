@@ -1,6 +1,6 @@
-import { api, type DiscoverView } from '#lib';
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => ({
-	discover: await api<DiscoverView>('discover', { fetcher: fetch })
-});
+/** Discover is now the Library's Meural membership tab; this keeps old links working. */
+export const load: PageLoad = () => redirect(308, resolve('/library/membership'));

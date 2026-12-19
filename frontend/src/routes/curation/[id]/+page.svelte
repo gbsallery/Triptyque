@@ -206,10 +206,10 @@
 	<p class="mt-2 text-sm text-gray-500">
 		To add a Meural playlist or a Photoprism album, moment or place, open it in <a
 			class="underline"
-			href={resolve('/discover')}
+			href={resolve('/library/membership')}
 		>
-			Discover
-		</a> and choose this collection there. Single artworks can be added from the Library.
+			the Library
+		</a> and choose this collection there. Single artworks can be added from its Meural cloud tab.
 	</p>
 </section>
 

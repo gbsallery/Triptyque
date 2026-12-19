@@ -3,7 +3,6 @@
 	import { page } from '$app/state';
 	import {
 		CurateToggle,
-		DiscoverTabs,
 		api,
 		playlistsById,
 		searchPlaylists,
@@ -22,7 +21,7 @@
 
 	const catalogue = $derived(discover.catalogue);
 	const playlists = $derived(catalogue?.playlists ?? []);
-	const discoverUrl = resolve('/discover');
+	const discoverUrl = resolve('/library/membership');
 
 	/** ?category=… or ?channel=… narrows the page to that list of playlists. */
 	const selection = $derived.by(() => {
@@ -70,10 +69,13 @@
 	}
 </script>
 
-<!-- Links add ?category=/?channel= to the resolved /discover path, which resolve() can't express. -->
+<!-- Links add ?category=/?channel= to the resolved /library/membership path, which resolve() can't express. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 {#snippet card(playlist: Playlist)}
-	<a class="group block" href={resolve('/discover/playlists/[id]', { id: String(playlist.id) })}>
+	<a
+		class="group block"
+		href={resolve('/library/membership/playlists/[id]', { id: String(playlist.id) })}
+	>
 		<div
 			class="relative aspect-[4/3] overflow-hidden rounded bg-gray-100 ring-gray-300 group-hover:ring-2"
 		>
@@ -112,10 +114,8 @@
 	</ul>
 {/snippet}
 
-<DiscoverTabs current="meural" />
-
 <div class="flex flex-wrap items-baseline justify-between gap-4">
-	<h1 class="text-2xl font-semibold">Discover</h1>
+	<h1 class="text-2xl font-semibold">Meural membership</h1>
 	<div class="flex items-center gap-4 text-sm text-gray-500">
 		{#if catalogue}
 			<span>
@@ -186,7 +186,9 @@
 		{@render grid(results)}
 	{:else if selection}
 		<nav class="mt-6 text-sm" aria-label="Breadcrumb">
-			<a class="text-gray-600 underline hover:text-gray-900" href={discoverUrl}>Discover</a>
+			<a class="text-gray-600 underline hover:text-gray-900" href={discoverUrl}>
+				Meural membership
+			</a>
 			<span class="text-gray-400">/ {selection.parent} /</span>
 			<span class="font-medium">{selection.title}</span>
 		</nav>

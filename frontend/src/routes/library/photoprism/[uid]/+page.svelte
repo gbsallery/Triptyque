@@ -42,7 +42,7 @@
 </script>
 
 <nav class="text-sm" aria-label="Breadcrumb">
-	<a class="text-gray-600 underline hover:text-gray-900" href={resolve('/discover/photoprism')}>
+	<a class="text-gray-600 underline hover:text-gray-900" href={resolve('/library/photoprism')}>
 		Photoprism
 	</a>
 	<span class="text-gray-400">/</span>

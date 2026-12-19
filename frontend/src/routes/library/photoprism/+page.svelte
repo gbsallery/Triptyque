@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { CurateToggle, DiscoverTabs } from '#lib';
+	import { CurateToggle } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -18,10 +18,8 @@
 			? albums
 			: albums.filter((a) => words.every((w) => a.title.toLowerCase().includes(w)));
 	});
-	const here = resolve('/discover/photoprism');
+	const here = resolve('/library/photoprism');
 </script>
-
-<DiscoverTabs current="photoprism" />
 
 <h1 class="text-2xl font-semibold">Photoprism</h1>
 
@@ -68,7 +66,7 @@
 		<ul class="mt-5 grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
 			{#each shown as album (album.uid)}
 				<li>
-					<a class="group block" href={resolve('/discover/photoprism/[uid]', { uid: album.uid })}>
+					<a class="group block" href={resolve('/library/photoprism/[uid]', { uid: album.uid })}>
 						<div
 							class="aspect-square overflow-hidden rounded bg-gray-100 ring-gray-300 group-hover:ring-2"
 						>

@@ -10,12 +10,15 @@
 	const links = [
 		{ href: resolve('/'), label: 'Home' },
 		{ href: resolve('/library'), label: 'Library' },
-		{ href: resolve('/discover'), label: 'Discover' },
 		{ href: resolve('/curation'), label: 'Curation' },
 		{ href: resolve('/schedule'), label: 'Schedule' },
 		{ href: resolve('/devices'), label: 'Devices' },
 		{ href: resolve('/health'), label: 'Health' }
 	];
+	/** A section's link stays current on the pages beneath it (the Library's tabs, a collection). */
+	const isCurrent = (href: string) =>
+		page.url.pathname === href ||
+		(href !== resolve('/') && page.url.pathname.startsWith(`${href}/`));
 </script>
 
 <svelte:head>
@@ -29,8 +32,8 @@
 		{#each links as link (link.href)}
 			<a
 				href={link.href}
-				class={page.url.pathname === link.href ? 'font-medium text-gray-900' : 'text-gray-500'}
-				aria-current={page.url.pathname === link.href ? 'page' : undefined}
+				class={isCurrent(link.href) ? 'font-medium text-gray-900' : 'text-gray-500'}
+				aria-current={isCurrent(link.href) ? 'page' : undefined}
 			>
 				{link.label}
 			</a>

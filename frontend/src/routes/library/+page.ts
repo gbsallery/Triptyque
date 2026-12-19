@@ -1,6 +1,6 @@
-import { api, type LibraryView } from '#lib';
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch }) => ({
-	library: await api<LibraryView>('library', { fetcher: fetch })
-});
+/** The Library opens on its first tab. */
+export const load: PageLoad = () => redirect(307, resolve('/library/membership'));

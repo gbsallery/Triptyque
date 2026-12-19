@@ -77,11 +77,11 @@
 	<p class="mt-8 text-sm text-gray-500">
 		No collections yet. Make one here, or add a playlist from <a
 			class="underline"
-			href={resolve('/discover')}
+			href={resolve('/library/membership')}
 		>
-			Discover
+			the Library
 		</a>
-		or an album from <a class="underline" href={resolve('/discover/photoprism')}>Photoprism</a>.
+		or an album from <a class="underline" href={resolve('/library/photoprism')}>Photoprism</a>.
 	</p>
 {:else}
 	<ul class="mt-6 divide-y divide-gray-200 rounded border border-gray-200">

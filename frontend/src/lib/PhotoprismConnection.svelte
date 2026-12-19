@@ -44,7 +44,7 @@
 		<p class="mt-2 text-gray-700">
 			Connected to <span class="font-medium">{status.url}</span>. Its albums, moments, places,
 			months and folders are on the
-			<a class="underline" href={resolve('/discover/photoprism')}>Discover</a> page.
+			<a class="underline" href={resolve('/library/photoprism')}>Library</a>'s Photoprism tab.
 		</p>
 		<button
 			type="button"
