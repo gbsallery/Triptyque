@@ -19,10 +19,9 @@
       <url>https://download.jetbrains.com/teamcity-repository</url>
       <snapshots><enabled>true</enabled></snapshots>
     </repository>
-    <!-- localhost: the agent runs beside the server on Bender, and Maven refuses other plain-http repositories. -->
     <repository>
       <id>teamcity-server</id>
-      <url>http://localhost:8111/app/dsl-plugins-repository</url>
+      <url>http://bender:8111/app/dsl-plugins-repository</url>
       <snapshots><enabled>true</enabled></snapshots>
     </repository>
   </repositories>
