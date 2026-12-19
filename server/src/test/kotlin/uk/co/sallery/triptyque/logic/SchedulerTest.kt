@@ -131,7 +131,11 @@ class SchedulerTest {
 
         clock.seconds += 1
         scheduler.tick()
-        assertEquals(listOf(1L to 12L, 2L to 13L), frames.shown.drop(2), "no portrait items left in Sea, so the portrait canvas takes a landscape one")
+        assertEquals(
+            listOf(1L to 12L, 2L to 11L),
+            frames.shown.drop(2),
+            "no new portrait items in Sea: the portrait canvas gets its one again, never a landscape one it would ignore",
+        )
     }
 
     @Test
@@ -144,7 +148,7 @@ class SchedulerTest {
             clock.seconds += 300
         }
 
-        assertEquals(listOf(10L, 12L, 13L, 11L, 20L, 21L, 10L), frames.shown.map { it.second })
+        assertEquals(listOf(10L, 12L, 13L, 20L, 10L, 12L, 13L), frames.shown.map { it.second }, "portrait items never go to a landscape canvas")
         assertEquals("Sea", scheduler.view(roomId).collection)
     }
 
@@ -173,12 +177,12 @@ class SchedulerTest {
         val roomId = room(1)
         val scheduler = scheduler(Random(42))
         scheduler.update(roomId, update(collections = listOf("Sea"), order = PickOrder.RANDOM))
-        repeat(4) {
+        repeat(3) {
             scheduler.tick()
             clock.seconds += 300
         }
 
-        assertEquals(setOf(10L, 11L, 12L, 13L), frames.shown.map { it.second }.toSet())
+        assertEquals(listOf(10L, 12L, 13L), frames.shown.map { it.second }.sorted(), "all of Sea that suits a landscape canvas")
     }
 
     @Test
@@ -250,16 +254,16 @@ class SchedulerTest {
         val roomId = room(1)
         val first = scheduler()
         first.update(roomId, update())
-        repeat(5) {
+        repeat(2) {
             first.tick()
             clock.seconds += 300
         }
-        assertEquals("Hills", first.view(roomId).collection)
-        assertEquals(20L, frames.showing(1))
+        assertEquals("Sea", first.view(roomId).collection)
+        assertEquals(12L, frames.showing(1))
 
         scheduler().tick()
 
-        assertEquals(21L, frames.showing(1), "the restart fills the canvas at once, with the rest of Hills")
+        assertEquals(13L, frames.showing(1), "the restart fills the canvas at once, with the rest of Sea")
     }
 
     @Test
@@ -341,7 +345,8 @@ class SchedulerTest {
         assertEquals(next, scheduler.view(roomId).nextChangeAt)
         clock.seconds += 240
         scheduler.tick()
-        assertEquals(13L, frames.showing(1), "Sea is finished first, though only a landscape item is left")
+        assertEquals(11L, frames.showing(1), "it keeps Sea's one portrait item while the other canvas finishes Sea")
+        assertEquals(13L, frames.showing(3))
         clock.seconds += 300
         scheduler.tick()
         assertEquals(21L, frames.showing(1), "then the canvas gets Hills' portrait item, not the landscape one")
@@ -383,7 +388,7 @@ class SchedulerTest {
         clock.seconds += 60
         val view = scheduler.advance(roomId)
 
-        assertEquals(listOf(1L to 10L, 3L to 12L, 1L to 13L, 3L to 11L), frames.shown)
+        assertEquals(listOf(1L to 10L, 3L to 12L, 1L to 13L, 3L to 20L), frames.shown, "Sea's portrait item suits neither canvas")
         assertEquals(clock.seconds + 300, view.nextChangeAt)
 
         scheduler.update(roomId, update(mode = RefreshMode.OLDEST))
@@ -461,7 +466,7 @@ class SchedulerTest {
     @Test
     fun `an item in a triptych brings the rest up with it, in hang order, and they're replaced together`() = runTest {
         val roomId = room(1, 2, 3)
-        val trio = mapOf("Sea" to listOf(11L, 12L, 13L))
+        val trio = mapOf("Sea" to listOf(12L, 11L, 13L)) // landscape, portrait, landscape: as the canvases hang
         items = listOf(
             item(10, "landscape", "Sea"),
             item(11, "portrait", "Sea").copy(triptychs = trio),
@@ -475,7 +480,7 @@ class SchedulerTest {
         scheduler.update(roomId, update(collections = listOf("Sea"), mode = RefreshMode.ONE_AT_RANDOM))
         scheduler.tick()
         // The portrait canvas's pick is 11, which is in the triptych: so the whole room shows it, in hang order.
-        assertEquals(listOf(11L, 12L, 13L), listOf(3L, 2L, 1L).map { frames.showing(it) })
+        assertEquals(listOf(12L, 11L, 13L), listOf(3L, 2L, 1L).map { frames.showing(it) })
 
         clock.seconds += 301
         scheduler.tick()
@@ -492,6 +497,7 @@ class SchedulerTest {
         val roomId = room(1, 3)
         val pair = mapOf("Sea" to listOf(12L, 13L))
         items = items.map { if (it.id in pair.getValue("Sea")) it.copy(triptychs = pair) else it }
+            .map { if (it.id == 21L) it.copy(orientation = "landscape") else it } // so Hills has two for the two canvases
         val scheduler = scheduler()
         val plays = mapOf(
             "Sea" to uk.co.sallery.triptyque.models.CollectionPlay(PickOrder.TRIPTYCHS, RefreshMode.ALL),
@@ -507,5 +513,19 @@ class SchedulerTest {
         scheduler.tick()
         assertEquals("Hills", scheduler.view(roomId).collection, "Sea's only triptych has been shown")
         assertEquals(listOf(20L, 21L).toSet(), listOf(1L, 3L).map { frames.showing(it) }.toSet())
+    }
+
+    @Test
+    fun `a landscape canvas is never sent a portrait item, and the room's count leaves those out`() = runTest {
+        val roomId = room(1, 3)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update(collections = listOf("Sea"), order = PickOrder.RANDOM))
+        repeat(6) {
+            scheduler.tick()
+            clock.seconds += 300
+        }
+
+        assertTrue(frames.shown.none { it.second == 11L }, "Sea's portrait item would be ignored by these canvases")
+        assertEquals(3, scheduler.view(roomId).collectionSize, "Sea has three items these canvases can show")
     }
 }

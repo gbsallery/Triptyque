@@ -312,15 +312,22 @@ class Scheduler(
             val deviceId = queue.first()
             queue = queue.drop(1)
             val elsewhere = planned.displays.filter { it.deviceId != deviceId }.map { it.itemId } + picks.map { it.second.id }
-            val (item, next) = pick(schedule, planned, deviceId, run.orientations[deviceId], elsewhere.toSet(), mustFit, solo = triptych || mustFit)
-                ?: break
+            val shapes = room.deviceIds.filter { it in run.held }.map { run.orientations[it] }.ifEmpty { listOf(run.orientations[deviceId]) }
+            val current = planned.displays.firstOrNull { it.deviceId == deviceId }?.itemId
+            val (item, next) = pick(
+                schedule, planned, deviceId, run.orientations[deviceId], elsewhere.toSet(), mustFit,
+                solo = triptych || mustFit, shapes = shapes, current = current,
+            ) ?: continue
+            val byId = library().associateBy { it.id }
+            val canvases = hangOrder(room).filter { it in run.held }
+            // A triptych goes up only if each of its items suits the canvas it would be on; otherwise this item goes
+            // up on its own.
             val members = item.triptychs[schedule.collections[next.collectionIndex]]
+                ?.takeIf { m -> canvases.zip(m).all { (canvas, id) -> byId[id]?.let { fits(it, run.orientations[canvas]) } == true } }
             if (members != null && !triptych) {
                 // Part of a triptych: its items go up together, one per canvas in hang order; any canvas left over
                 // gets an item of its own.
                 triptych = true
-                val byId = library().associateBy { it.id }
-                val canvases = hangOrder(room).filter { it in run.held }
                 picks.clear()
                 canvases.zip(members).forEach { (canvas, id) -> byId[id]?.let { picks += canvas to it } }
                 planned = next.copy(shown = (next.shown + members).distinct())
@@ -447,6 +454,12 @@ class Scheduler(
      * first (those matching the canvas's orientation if there are any), then the next collection once every
      * item in this one has been shown. Null if no collection has anything to show.
      */
+    /**
+     * The next item for [deviceId], of its shape ([orientation]): a canvas ignores an item of the other shape (while
+     * reporting it as showing), so a portrait photo sent to a landscape canvas never appears. A collection is
+     * finished once everything in it that suits one of the room's canvases ([shapes]) has been shown; until then a
+     * canvas that has had all of its shape gets one again (not one up elsewhere), rather than nothing.
+     */
     private fun pick(
         schedule: Schedule,
         start: ScheduleRun,
@@ -456,6 +469,8 @@ class Scheduler(
         mustFit: Boolean = false,
         /** Not an item in a triptych (filling canvases a triptych leaves over, or a single turned canvas). */
         solo: Boolean = false,
+        shapes: Collection<String?> = listOf(orientation),
+        current: Long? = null,
     ): Pair<LibraryItem, ScheduleRun>? {
         if (schedule.collections.isEmpty()) return null
         val items = library()
@@ -463,24 +478,22 @@ class Scheduler(
         repeat(schedule.collections.size + 1) {
             val name = schedule.collections[run.collectionIndex]
             val order = schedule.playOf(name).order
-            val pool = items.filter { item ->
-                name in item.collections && (item.onlyOn == null || item.onlyOn == deviceId) &&
-                    (order != PickOrder.TRIPTYCHS || name in item.triptychs) && !(solo && name in item.triptychs)
+            val eligible = items.filter { item ->
+                name in item.collections && (order != PickOrder.TRIPTYCHS || name in item.triptychs) && !(solo && name in item.triptychs)
             }
-            val unseen = pool.filter { it.id !in run.shown }
-            val available = unseen.filter { it.id !in onOthers }
-            if (mustFit && available.none { fits(it, orientation) }) {
-                // A canvas just turned must get the right shape, even if that means repeating something.
-                pool.filter { it.id !in onOthers && fits(it, orientation) }.randomOrNull(random)?.let { return it to run }
+            val forRoom = eligible.filter { item -> shapes.any { fits(item, it) } }
+            if (forRoom.any { it.id !in run.shown }) {
+                val pool = eligible.filter { (it.onlyOn == null || it.onlyOn == deviceId) && fits(it, orientation) }
+                val unseen = pool.filter { it.id !in run.shown }
+                val available = unseen.filter { it.id !in onOthers }
+                if (available.isNotEmpty()) {
+                    return (if (order == PickOrder.RANDOM) available.random(random) else available.first()) to run
+                }
+                if (unseen.isNotEmpty() && !mustFit) return null // what's left of its shape is already up elsewhere
+                // Nothing new of its shape: show one again, so the canvas still changes.
+                val again = pool.filter { it.id !in onOthers && it.id != current }.ifEmpty { pool.filter { it.id !in onOthers } }
+                return again.randomOrNull(random)?.let { it to run }
             }
-            if (available.isNotEmpty()) {
-                val fitting = available.filter { fits(it, orientation) }.ifEmpty { available }
-                // A triptych's items may be any shape: it goes up as arranged.
-                val candidates = if (order == PickOrder.TRIPTYCHS) available else fitting
-                val chosen = if (order == PickOrder.RANDOM) candidates.random(random) else candidates.first()
-                return chosen to run
-            }
-            if (unseen.isNotEmpty()) return null // what's left of this collection is already up elsewhere
             run = run.copy(collectionIndex = (run.collectionIndex + 1) % schedule.collections.size, shown = emptyList())
         }
         return null
@@ -518,7 +531,10 @@ class Scheduler(
             schedule = schedule,
             collection = collection,
             shown = run.shown.size,
-            collectionSize = byId.values.count { collection in it.collections },
+            // What the room can show: items of a shape none of its canvases takes are never played.
+            collectionSize = byId.values.count { item ->
+                collection in item.collections && run.held.map { run.orientations[it] }.ifEmpty { listOf(null) }.any { fits(item, it) }
+            },
             nextChangeAt = run.lastChangeAt?.plus(schedule.intervalMinutes * 60L),
             displays = run.displays.map { DisplayStatus(it.deviceId, it.itemId, byId[it.itemId]?.title, byId[it.itemId]?.artist, it.since) },
             error = errors[roomId],
