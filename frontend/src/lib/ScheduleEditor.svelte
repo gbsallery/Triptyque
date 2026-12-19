@@ -64,11 +64,19 @@
 
 	let advancing = $state(false);
 
-	/** Changes the pictures now; Meural takes a few seconds per canvas. */
+	/** Changes the pictures now, saving any unsaved changes first; Meural takes a few seconds per canvas. */
 	async function advance() {
 		advancing = true;
 		error = null;
 		try {
+			if (changed) {
+				const saved = await api<ScheduleView>(`schedules/${room.id}`, {
+					method: 'PUT',
+					body: draft
+				});
+				draft = draftOf(saved.schedule);
+				onsaved(saved);
+			}
 			onsaved(await api<ScheduleView>(`schedules/${room.id}/advance`, { method: 'POST' }));
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
@@ -115,11 +123,13 @@
 				<button
 					type="button"
 					class="rounded border border-gray-300 px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-50"
-					disabled={advancing}
-					title="Change the pictures now, as if the timer had run out"
+					disabled={advancing || saving}
+					title={changed
+						? 'Save your changes, then change the pictures now'
+						: 'Change the pictures now, as if the timer had run out'}
 					onclick={advance}
 				>
-					{advancing ? 'Advancing…' : 'Advance'}
+					{advancing ? 'Advancing…' : changed ? 'Save and advance' : 'Advance'}
 				</button>
 			{/if}
 			<button
