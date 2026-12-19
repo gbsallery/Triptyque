@@ -33,6 +33,9 @@ class SchedulerTest {
 
         /** Canvases whose commands fail, as a slow or unreachable canvas's do. */
         val failing = mutableSetOf<Long>()
+
+        /** Items no canvas will show, as one whose download never finishes. */
+        val failingItems = mutableSetOf<Long>()
         val settings = orientations.keys.associateWith {
             mutableMapOf<String, kotlinx.serialization.json.JsonElement>(
                 "previewDuration" to JsonPrimitive(60),
@@ -48,6 +51,7 @@ class SchedulerTest {
 
         override suspend fun show(deviceId: Long, itemId: Long) {
             if (deviceId in failing) throw IllegalStateException("Request timeout has expired")
+            if (itemId in failingItems) throw IllegalStateException("Canvas $deviceId still isn't showing item $itemId")
             if (deviceId in slowCanvases) slow.await()
             shown += deviceId to itemId
         }
@@ -296,6 +300,26 @@ class SchedulerTest {
 
         assertEquals(listOf(2L), frames.shown.drop(2).map { it.first }, "only the missing canvas is sent anything")
         assertEquals(null, scheduler.view(roomId).error)
+    }
+
+    @Test
+    fun `an item a canvas won't show isn't sent again at the next change`() = runTest {
+        val roomId = room(1)
+        frames.failingItems += 12
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+
+        scheduler.tick()
+        clock.seconds += 300
+        scheduler.tick() // 12 fails
+        assertEquals(listOf(10L), frames.shown.map { it.second })
+
+        clock.seconds += 10
+        scheduler.tick()
+        assertEquals(listOf(10L, 13L), frames.shown.map { it.second }, "the next tick tries again at once, with another item")
+        clock.seconds += 300
+        scheduler.tick()
+        assertEquals(20L, frames.showing(1))
     }
 
     @Test

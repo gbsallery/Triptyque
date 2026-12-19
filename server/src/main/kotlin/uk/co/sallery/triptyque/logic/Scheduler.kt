@@ -357,11 +357,14 @@ class Scheduler(
             }.awaitAll()
                 .filterNotNull()
         }
-        if (sent.isNotEmpty()) {
+        // An item that couldn't be shown counts as shown all the same, so the next try picks another: one a canvas
+        // can't take (a download that never finishes) would otherwise be sent to it again at every change.
+        if (sent.isEmpty()) {
+            run = run.copy(shown = planned.shown, collectionIndex = planned.collectionIndex)
+            save(file.schedules, run, room.id)
+        } else {
             val sentIds = sent.map { it.first }.toSet()
-            val notSent = picks.filter { it.first !in sentIds }.map { it.second.id }.toSet()
             run = planned.copy(
-                shown = planned.shown.filter { it !in notSent || it in run.shown },
                 displays = planned.displays.filter { it.deviceId !in sentIds } +
                     sent.map { (deviceId, item) -> DisplayState(deviceId, item.id, now, now) },
                 lastChangeAt = if (resetTimer || triptych) now else run.lastChangeAt,
