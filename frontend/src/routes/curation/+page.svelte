@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, type TriptyqueCollection } from '#lib';
 	import type { PageProps } from './$types';
@@ -8,6 +8,22 @@
 
 	let name = $state('');
 	let error = $state<string | null>(null);
+	let removing = $state<string | null>(null);
+
+	/** Deletes a collection; the server refuses one a schedule plays. */
+	async function remove(collection: TriptyqueCollection) {
+		if (!confirm(`Delete ${collection.name}? Its sources are kept where they came from.`)) return;
+		removing = collection.id;
+		error = null;
+		try {
+			await api(`curation/${collection.id}`, { method: 'DELETE' });
+			await invalidateAll();
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			removing = null;
+		}
+	}
 
 	async function create() {
 		error = null;
@@ -70,9 +86,9 @@
 {:else}
 	<ul class="mt-6 divide-y divide-gray-200 rounded border border-gray-200">
 		{#each data.collections as c (c.collection.id)}
-			<li>
+			<li class="flex items-center hover:bg-gray-50">
 				<a
-					class="flex items-baseline justify-between gap-4 px-4 py-3 hover:bg-gray-50"
+					class="flex flex-1 items-baseline justify-between gap-4 px-4 py-3"
 					href={resolve('/curation/[id]', { id: c.collection.id })}
 				>
 					<span class="font-medium">{c.collection.name}</span>
@@ -85,6 +101,16 @@
 							</span>{/if}
 					</span>
 				</a>
+				<button
+					type="button"
+					class="mr-3 rounded px-2 py-1 text-sm text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+					aria-label={`Delete ${c.collection.name}`}
+					title="Delete this collection"
+					disabled={removing !== null}
+					onclick={() => remove(c.collection)}
+				>
+					{removing === c.collection.id ? 'Deleting…' : 'Delete'}
+				</button>
 			</li>
 		{/each}
 	</ul>
