@@ -548,7 +548,7 @@ class Scheduler(
                 collection in item.collections && run.held.map { run.orientations[it] }.ifEmpty { listOf(null) }.any { fits(item, it) }
             },
             nextChangeAt = run.lastChangeAt?.plus(schedule.intervalMinutes * 60L),
-            displays = run.displays.map { DisplayStatus(it.deviceId, it.itemId, byId[it.itemId]?.title, byId[it.itemId]?.artist, it.since) },
+            displays = run.displays.map { DisplayStatus(it.deviceId, it.itemId, byId[it.itemId]?.title, byId[it.itemId]?.artist, it.since, run.orientations[it.deviceId]) },
             error = errors[roomId],
         )
     }

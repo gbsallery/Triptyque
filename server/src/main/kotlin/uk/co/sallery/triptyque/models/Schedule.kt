@@ -66,6 +66,8 @@ data class DisplayStatus(
     val artist: String?,
     /** Epoch seconds the item went up. */
     val since: Long,
+    /** The canvas's orientation as the schedule knows it, kept current when the canvas is turned. */
+    val orientation: String? = null,
 )
 
 @Serializable

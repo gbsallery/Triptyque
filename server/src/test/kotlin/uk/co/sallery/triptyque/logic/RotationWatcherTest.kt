@@ -48,6 +48,7 @@ class RotationWatcherTest {
         watcher.check()
 
         assertEquals(listOf(1L to "portrait"), turns)
+        assertEquals("portrait", devices.list().single { it.id == 1L }.orientation, "the device list shows the turn")
     }
 
     @Test

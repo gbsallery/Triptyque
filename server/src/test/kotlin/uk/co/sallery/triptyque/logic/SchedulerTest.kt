@@ -366,6 +366,7 @@ class SchedulerTest {
         assertTrue(scheduler.rotated(1, "portrait"))
 
         assertEquals(1L to 11L, frames.shown.last(), "the one portrait item in Sea")
+        assertEquals("portrait", scheduler.view(roomId).displays.single { it.deviceId == 1L }.orientation, "the page's preview turns too")
         assertEquals(next, scheduler.view(roomId).nextChangeAt)
         clock.seconds += 240
         scheduler.tick()

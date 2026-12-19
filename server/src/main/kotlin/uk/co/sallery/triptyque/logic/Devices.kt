@@ -34,6 +34,14 @@ class Devices(
     private data class Pending(val challenge: PendingChallenge, val startedAt: Instant)
 
     private val pending = ConcurrentHashMap<String, Pending>()
+
+    /** Each canvas's orientation as its own sensor last read it: Meural's record lags when a canvas is turned. */
+    private val sensed = ConcurrentHashMap<Long, String>()
+
+    /** Records what a canvas's sensor reads ("portrait" or "landscape"); [list] reports it from then on. */
+    fun sensed(deviceId: Long, orientation: String) {
+        sensed[deviceId] = orientation
+    }
     private val refreshLock = Mutex()
 
     fun account(): Account = store.load()?.let { Account(connected = true, username = it.username) }
@@ -55,7 +63,9 @@ class Devices(
         return complete(challenge.username, challenge.trustId, netgear.answer(challenge, code.trim()))
     }
 
-    suspend fun list(): List<Device> = meuralDevices().map { it.toDevice() }
+    suspend fun list(): List<Device> = meuralDevices().map { d ->
+        d.toDevice().let { device -> sensed[device.id]?.let { device.copy(orientation = it) } ?: device }
+    }
 
     /** The account's canvases as Meural reports them, including fields the UI doesn't see. */
     suspend fun meuralDevices(): List<MeuralDevice> = withToken { meural.devices(it) }

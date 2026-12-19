@@ -59,6 +59,7 @@ class RotationWatcher(
         }
         for ((id, orientation) in readings) {
             if (orientation == null) continue
+            devices.sensed(id, orientation)
             val before = known.put(id, orientation)
             if (before != null && before != orientation) {
                 log.info("Canvas {} turned from {} to {}", id, before, orientation)

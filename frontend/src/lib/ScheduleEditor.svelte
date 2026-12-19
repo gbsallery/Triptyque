@@ -168,7 +168,7 @@
 				{#each shown as { device, display } (device.id)}
 					<li class="min-w-0">
 						<MeuralFrame
-							orientation={device.orientation}
+							orientation={display.orientation ?? device.orientation}
 							wood={device.frameColor}
 							fillMode={device.fillMode}
 							background={device.backgroundColor}

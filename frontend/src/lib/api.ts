@@ -245,6 +245,8 @@ export type DisplayStatus = {
 	title: string | null;
 	artist: string | null;
 	since: number;
+	/** The canvas's orientation as the schedule knows it, current after the canvas is turned. */
+	orientation?: string | null;
 };
 
 export type ScheduleView = {
