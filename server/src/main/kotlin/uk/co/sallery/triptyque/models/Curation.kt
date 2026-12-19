@@ -20,6 +20,9 @@ enum class SourceKind {
 
     /** The videos on a canvas's SD card; ref is the canvas's id. They play only on that canvas. */
     @SerialName("sd-card") SD_CARD,
+
+    /** One video on a canvas's SD card; ref is "<canvas id>:<video key>". It plays only on that canvas. */
+    @SerialName("sd-video") SD_VIDEO,
 }
 
 @Serializable

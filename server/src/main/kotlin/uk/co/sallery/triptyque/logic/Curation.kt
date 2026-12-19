@@ -135,6 +135,7 @@ class Curation(
             SourceKind.MEURAL_PLAYLIST, SourceKind.MEURAL_ITEM, SourceKind.SD_CARD -> source.ref.toLongOrNull()?.let { it > 0 } == true
             SourceKind.PHOTOPRISM_ALBUM -> Regex("^[a-z0-9]{8,32}$").matches(source.ref)
             SourceKind.LIBRARY_COLLECTION -> source.ref.isNotBlank()
+            SourceKind.SD_VIDEO -> sdVideoRef(source.ref) != null
         }
         if (!ok || source.title.isBlank()) throw CurationException("That isn't something a collection can hold")
     }
@@ -247,6 +248,10 @@ class Curation(
                 SourceKind.MEURAL_ITEM -> listOf(sources.meuralItem(source.ref.toLong()))
                 SourceKind.PHOTOPRISM_ALBUM -> sources.photoprismAlbum(source.ref)
                 SourceKind.SD_CARD -> sources.sdCard(source.ref.toLong())
+                SourceKind.SD_VIDEO -> {
+                    val (canvas, key) = sdVideoRef(source.ref)!!
+                    listOf(sources.sdCard(canvas).firstOrNull { it.sdKey == key } ?: error("It's no longer on the canvas's SD card"))
+                }
             }.map { it.copy(source = source.title) }
             ResolvedSource(now, items)
         } catch (e: Exception) {
@@ -258,6 +263,14 @@ class Curation(
             resolved = ResolvedFile(resolved.sources + (keyOf(source) to result))
             store.saveResolved(resolved)
         }
+    }
+
+    /** "57042:3" → canvas 57042, video 3: an [SourceKind.SD_VIDEO] source's ref. */
+    private fun sdVideoRef(ref: String): Pair<Long, Int>? {
+        val (canvas, key) = ref.split(":").takeIf { it.size == 2 } ?: return null
+        val canvasId = canvas.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val videoKey = key.toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        return canvasId to videoKey
     }
 
     /** Photoprism photos read before Triptyque kept what it needs to upload them can't be played: read them again. */

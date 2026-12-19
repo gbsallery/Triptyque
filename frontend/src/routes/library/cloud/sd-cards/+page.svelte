@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, CurateToggle, type CanvasSdCard, type SdCards } from '#lib';
+	import { AddToCollection, api, CurateToggle, type CanvasSdCard, type SdCards } from '#lib';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -9,6 +9,8 @@
 	// svelte-ignore state_referenced_locally
 	let sdCards = $state<SdCards>(data.sdCards);
 	let busy = $state<number | null>(null);
+	/** The video whose "Add to a collection" picker is open, as "<canvas>:<key>". */
+	let adding = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	const unreachable = $derived(Object.entries(sdCards.unreachable));
 
@@ -84,10 +86,12 @@
 				}}
 			/>
 			<p class="text-xs text-gray-500">
-				Ticked, schedules can play these videos on this canvas, each to its end.
+				Ticked, schedules can play these videos on this canvas, each to its end. Or add single
+				videos to one of your collections.
 			</p>
 			<ul class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
 				{#each card.videos as video (video.key)}
+					{@const ref = `${card.deviceId}:${video.key}`}
 					<li>
 						<div
 							class="flex aspect-video items-center justify-center rounded bg-gray-800 text-2xl text-white/70"
@@ -96,6 +100,17 @@
 							▶
 						</div>
 						<p class="mt-1.5 truncate text-sm" title={video.title}>{named(video.title)}</p>
+						<button
+							type="button"
+							class="text-xs text-gray-600 underline hover:text-gray-900"
+							aria-expanded={adding === ref}
+							onclick={() => (adding = adding === ref ? null : ref)}
+						>
+							Add to a collection
+						</button>
+						{#if adding === ref}
+							<AddToCollection source={{ kind: 'sd-video', ref, title: named(video.title) }} />
+						{/if}
 					</li>
 				{/each}
 			</ul>

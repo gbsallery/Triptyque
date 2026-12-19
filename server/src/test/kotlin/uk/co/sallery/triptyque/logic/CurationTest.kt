@@ -214,6 +214,31 @@ class CurationTest {
     }
 
     @Test
+    fun `a single SD-card video joins an existing collection, and plays only on its canvas`() = runTest {
+        val withCard = CurationSources({ library }, { emptyList() }, { error("unused") }, { emptyList() }, sdCard = { deviceId ->
+            listOf(2, 3).map { CuratedItem("sdcard:$deviceId:$it", "Video $it", type = "video", source = "", sdCanvas = deviceId, sdKey = it) }
+        })
+        val curation = Curation(CurationStore(dir), withCard)
+        val morocco = curation.create("Morocco")
+        curation.addSource(morocco.id, holidays)
+        val video = CurationSource(SourceKind.SD_VIDEO, "57042:3", "Video 3")
+        curation.addSource(morocco.id, video, wait = true)
+
+        val played = curation.playableItems().filter { it.type == "video" }
+        assertEquals(listOf(Curation.photoId("sdcard:57042:3")), played.map { it.id }, "only the video chosen, not the whole card")
+        assertEquals(57042L, played.single().onlyOn)
+        assertEquals(listOf(morocco.id), played.single().collections)
+        assertTrue(curation.playableItems().any { it.type != "video" }, "the collection's photos are still there")
+
+        val gone = CurationSource(SourceKind.SD_VIDEO, "57042:9", "Video 9")
+        curation.addSource(morocco.id, gone, wait = true)
+        assertTrue(curation.collections().single { it.collection.id == morocco.id }.problems.any { "Video 9" in it })
+        for (bad in listOf("57042", "x:3", "57042:-1", "0:3")) {
+            assertFailsWith<CurationException> { curation.addSource(morocco.id, CurationSource(SourceKind.SD_VIDEO, bad, "Bad")) }
+        }
+    }
+
+    @Test
     fun `clicks build triptychs of three, take items out again, and only playable sets of two or more play together`() = runTest {
         val curation = curation()
         val mine = curation.create("Shore")

@@ -167,7 +167,12 @@ export type PhotoprismAlbumPage = {
 };
 
 export type SourceKind =
-	'library-collection' | 'meural-playlist' | 'meural-item' | 'photoprism-album' | 'sd-card';
+	| 'library-collection'
+	| 'meural-playlist'
+	| 'meural-item'
+	| 'photoprism-album'
+	| 'sd-card'
+	| 'sd-video';
 
 /** Where a Triptyque Collection's items come from. */
 export type CurationSource = { kind: SourceKind; ref: string; title: string };
