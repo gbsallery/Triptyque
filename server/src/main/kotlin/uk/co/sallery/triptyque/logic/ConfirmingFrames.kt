@@ -1,6 +1,9 @@
 package uk.co.sallery.triptyque.logic
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import uk.co.sallery.triptyque.meural.MeuralException
 
@@ -10,6 +13,10 @@ import uk.co.sallery.triptyque.meural.MeuralException
  * canvas itself ([current], over the local network) what it shows, for up to [waitMillis]; if it still shows
  * something else, it sends once more, and if that doesn't take either, the send fails (and the schedule says so).
  * A canvas that can't be asked is taken at Meural's word.
+ *
+ * Meural can take a minute to answer while the canvas changed within seconds, so the canvas is also watched while
+ * the send is under way: once it shows the new item, the send counts as done (and the schedule records it then).
+ * A re-send of the item already showing always waits for Meural, since that's what keeps it up.
  */
 class ConfirmingFrames(
     private val frames: Frames,
@@ -22,8 +29,13 @@ class ConfirmingFrames(
     override suspend fun show(deviceId: Long, itemId: Long) {
         for (attempt in 1..ATTEMPTS) {
             val started = System.nanoTime()
-            frames.show(deviceId, itemId)
+            val before = runCatching { current(deviceId) }.getOrNull()
+            val changedEarly = sendWatching(deviceId, itemId, watch = before != null && before != itemId)
             val sentMillis = (System.nanoTime() - started) / 1_000_000
+            if (changedEarly) {
+                log.info("Canvas {} shows item {} ({} ms, before Meural answered)", deviceId, itemId, sentMillis)
+                return
+            }
             when (val seen = shows(deviceId, itemId)) {
                 Seen.YES -> {
                     log.info("Canvas {} shows item {} ({} ms to send{})", deviceId, itemId, sentMillis, if (attempt > 1) ", sent twice" else "")
@@ -40,6 +52,27 @@ class ConfirmingFrames(
             }
         }
         throw MeuralException("canvas $deviceId didn't change to item $itemId, even after sending it twice")
+    }
+
+    /**
+     * Sends [itemId], meanwhile asking the canvas (when [watch]) whether it has changed; true if it showed the item
+     * before Meural answered, in which case the send is dropped. A failed send still counts if the canvas changed.
+     */
+    private suspend fun sendWatching(deviceId: Long, itemId: Long, watch: Boolean): Boolean = coroutineScope {
+        val send = async { runCatching { frames.show(deviceId, itemId) } }
+        if (watch) {
+            while (true) {
+                val done = withTimeoutOrNull(checkEveryMillis) { send.await() }
+                if (done != null) break
+                if (runCatching { current(deviceId) }.getOrNull() == itemId) {
+                    send.cancel()
+                    return@coroutineScope true
+                }
+            }
+        }
+        val failure = send.await().exceptionOrNull() ?: return@coroutineScope false
+        if (runCatching { current(deviceId) }.getOrNull() == itemId) return@coroutineScope false
+        throw failure
     }
 
     private enum class Seen { YES, NO, UNKNOWN }
