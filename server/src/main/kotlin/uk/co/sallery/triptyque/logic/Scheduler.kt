@@ -390,17 +390,23 @@ class Scheduler(
     /**
      * Changes what the room's canvases show now, as if the interval had just passed, and restarts the timer.
      * Meural takes up to a minute over it, so once [start]ed this returns at once and the change follows.
+     *
+     * Given a [collection] of the schedule's, it jumps there instead: that collection starts from the beginning,
+     * and every canvas changes to it, whatever the collection's refresh mode.
      */
-    suspend fun advance(roomId: String): ScheduleView {
+    suspend fun advance(roomId: String, collection: String? = null): ScheduleView {
         // Checked without the lock, so the request answers at once even while a change is under way; the
         // advance itself waits its turn in the background.
         room(roomId)
         if (!scheduleOf(roomId).enabled) throw ScheduleException("Switch the schedule on first")
         if (runOf(roomId)?.held.isNullOrEmpty()) throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
-        val background = scope ?: return advanceNow(roomId)
+        if (collection != null && collection !in scheduleOf(roomId).collections) {
+            throw ScheduleException("That collection isn't in this schedule")
+        }
+        val background = scope ?: return advanceNow(roomId, collection)
         background.launch {
             try {
-                advanceNow(roomId)
+                advanceNow(roomId, collection)
             } catch (e: Exception) {
                 log.warn("Advancing the schedule for room {} failed", roomId, e)
                 errors[roomId] = e.message ?: e::class.simpleName ?: "Unknown error"
@@ -409,15 +415,18 @@ class Scheduler(
         return viewOf(roomId)
     }
 
-    private suspend fun advanceNow(roomId: String): ScheduleView = lock.withLock {
+    private suspend fun advanceNow(roomId: String, collection: String? = null): ScheduleView = lock.withLock {
         val room = room(roomId)
         val schedule = scheduleOf(roomId)
         if (!schedule.enabled) throw ScheduleException("Switch the schedule on first")
-        val run = runOf(roomId) ?: throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
+        val held = runOf(roomId) ?: throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
+        val index = collection?.let { schedule.collections.indexOf(it) }
+        if (index == -1) throw ScheduleException("That collection isn't in this schedule")
+        val run = if (index == null) held else held.copy(collectionIndex = index, shown = emptyList())
         val ready = room.deviceIds.filter { it in run.held }
         if (ready.isEmpty()) throw ScheduleException("The schedule hasn't taken over any canvases yet")
         val showing = run.displays.associateBy { it.deviceId }
-        val targets = when (schedule.mode) {
+        val targets = if (index != null) ready else when (schedule.mode) {
             RefreshMode.ALL -> ready
             RefreshMode.ONE_AT_RANDOM -> listOf(ready.random(random))
             RefreshMode.OLDEST -> listOf(ready.minBy { showing[it]?.since ?: 0 })

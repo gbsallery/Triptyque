@@ -64,8 +64,11 @@
 
 	let advancing = $state(false);
 
-	/** Changes the pictures now, saving any unsaved changes first; Meural takes a few seconds per canvas. */
-	async function advance() {
+	/**
+	 * Changes the pictures now, saving any unsaved changes first; Meural takes a few seconds per canvas. Given a
+	 * collection, jumps to it: it starts from its beginning on every canvas.
+	 */
+	async function advance(collection?: string) {
 		advancing = true;
 		error = null;
 		try {
@@ -77,7 +80,8 @@
 				draft = draftOf(saved.schedule);
 				onsaved(saved);
 			}
-			onsaved(await api<ScheduleView>(`schedules/${room.id}/advance`, { method: 'POST' }));
+			const jump = collection ? `?collection=${encodeURIComponent(collection)}` : '';
+			onsaved(await api<ScheduleView>(`schedules/${room.id}/advance${jump}`, { method: 'POST' }));
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -127,7 +131,7 @@
 					title={changed
 						? 'Save your changes, then change the pictures now'
 						: 'Change the pictures now, as if the timer had run out'}
-					onclick={advance}
+					onclick={() => advance()}
 				>
 					{advancing ? 'Advancing…' : changed ? 'Save and advance' : 'Advance'}
 				</button>
@@ -191,14 +195,37 @@
 		<ol class="mt-2 divide-y divide-gray-100 rounded border border-gray-200">
 			{#each draft.collections as id, i (id)}
 				{@const name = nameOf(id)}
-				<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+				{@const playing = view.schedule.enabled && view.collection === id}
+				<li
+					class={[
+						'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm',
+						playing && 'bg-green-50'
+					]}
+					aria-current={playing ? 'true' : undefined}
+				>
 					<span class="w-5 text-gray-400">{i + 1}</span>
 					<span class="min-w-0 flex-1 truncate">
+						{#if playing}
+							<span class="mr-1 rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-800">
+								Now playing
+							</span>
+						{/if}
 						{name}
 						<span class="text-gray-500">
 							{sizes.has(id) ? `${sizes.get(id)} items to play` : ''}
 						</span>
 					</span>
+					{#if view.schedule.enabled && !playing}
+						<button
+							type="button"
+							class="rounded border border-gray-300 px-2 py-0.5 text-xs hover:bg-gray-50 disabled:opacity-50"
+							title="Start this collection now, on every canvas"
+							disabled={advancing || saving}
+							onclick={() => advance(id)}
+						>
+							Play now
+						</button>
+					{/if}
 					{#if draft.plays?.[id]}
 						<label class="sr-only" for={`order-${room.id}-${id}`}>Pick items from {name}</label>
 						<select

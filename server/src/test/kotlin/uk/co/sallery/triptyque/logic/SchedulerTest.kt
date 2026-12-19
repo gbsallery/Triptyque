@@ -397,6 +397,25 @@ class SchedulerTest {
     }
 
     @Test
+    fun `advance can jump to another collection, which starts from its beginning on every canvas`() = runTest {
+        items = items + item(22, "landscape", "Hills")
+        val roomId = room(1, 3)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update(mode = RefreshMode.OLDEST))
+        scheduler.tick()
+        assertEquals("Sea", scheduler.view(roomId).collection)
+
+        clock.seconds += 60
+        val view = scheduler.advance(roomId, "Hills")
+
+        assertEquals(listOf(20L, 22L), listOf(1L, 3L).map { frames.showing(it) }, "both canvases, though the mode changes one")
+        assertEquals("Hills", view.collection)
+        assertEquals(2, view.shown)
+        assertEquals(clock.seconds + 300, view.nextChangeAt)
+        assertFailsWith<ScheduleException> { scheduler.advance(roomId, "Nowhere") }
+    }
+
+    @Test
     fun `older schedules naming Library collections are carried over to collections`() = runTest {
         val roomId = room(1)
         scheduler().update(roomId, update(collections = listOf("Sea", "known-id")))

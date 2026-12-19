@@ -127,6 +127,9 @@ Each room can have a schedule (the **Schedule** page): Library collections playe
 new item every few minutes on every canvas, one at random, or the one changed longest ago. Schedules run
 in the server, so it must be running for them to play; they live in `~/.triptyque/schedules.json`, and
 how often each item has been shown (for 30 seconds or more) in `plays.json`.
+The collection playing now is marked **Now playing**; **Play now** on another jumps to it, starting it
+from the beginning on every canvas. **Advance** changes the pictures at once, saving any unsaved changes first.
+A canvas is only sent items of its own shape: a canvas ignores one of the other shape.
 
 Meural shows an item sent from the cloud only for the canvas's *preview duration*, and canvases rotate
 playlists and follow Meural's own scheduler by themselves. While a schedule runs it turns those off and
