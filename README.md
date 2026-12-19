@@ -71,8 +71,8 @@ git pull && docker compose up -d --build   # update
 - Run only one Triptyque with a schedule switched on: two would fight over the same canvases.
 
 ## Continuous integration
-TeamCity on Bender (http://bender:8111, project **Triptyque**) builds every push to `main`. Its settings are
-Kotlin DSL in `.teamcity/settings.kts`, so change them here, not in TeamCity's UI.
+TeamCity on Bender (http://bender:8111, project **Triptyque**) builds every push to `main`. Its build
+configurations are kept in TeamCity itself (not in this repo), so change them in TeamCity's UI.
 
 - **Build and test** runs `./gradlew :server:test` (JDK 21), then the frontend's lint, type check, tests and
   build in a `node:22` container.
