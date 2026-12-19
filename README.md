@@ -47,13 +47,14 @@ Triptyque runs long-term as one Docker container: the Kotlin server, which also 
 (`frontend/build`, a static build) on the same port. On Bender, from a checkout of this repository:
 
 ```sh
-docker compose up -d --build     # http://bender:8080
+docker compose up -d --build     # http://bender:8090
 docker compose logs -f           # follow the server's log
 git pull && docker compose up -d --build   # update
 ```
 
 - `compose.yaml` uses the host's network, so the container reaches the canvases on the LAN and resolves
-  `bender` (for Photoprism) as the host does. Set `PORT` there to use a port other than 8080.
+  `bender` (for Photoprism) as the host does. It serves on port 8090 (another service has 8080 on Bender);
+  set `PORT` there to change it.
 - State lives in the `triptyque-data` volume (mounted at `/data`). It holds the Meural tokens and the
   Photoprism app password, so treat backups of it as secret.
 - Sign in on the new instance's Devices page. To carry over this machine's state instead (rooms, schedules,
@@ -68,6 +69,17 @@ git pull && docker compose up -d --build   # update
   ```
 
 - Run only one Triptyque with a schedule switched on: two would fight over the same canvases.
+
+## Continuous integration
+TeamCity on Bender (http://bender:8111, project **Triptyque**) builds every push to `main`. Its settings are
+Kotlin DSL in `.teamcity/settings.kts`, so change them here, not in TeamCity's UI.
+
+- **Build and test** runs `./gradlew :server:test` (JDK 21), then the frontend's lint, type check, tests and
+  build in a `node:22` container.
+- **Deploy to Bender** follows a green build: it rebuilds the container, restarting Triptyque on the new build
+  only if it was running. A stopped Triptyque stays stopped.
+- **Stop** and **Start Triptyque on Bender** switch it off and on, e.g. while a local instance drives the
+  canvases (only one should run a schedule at a time).
 
 ## Checks
 | What | Command |

@@ -5,10 +5,10 @@ services:
     image: triptyque
     restart: unless-stopped
     # The host's network, so Triptyque reaches the canvases on the LAN and names such as "bender"
-    # (for Photoprism) resolve as they do on the host. The UI is on port 8080 (set PORT to change it).
+    # (for Photoprism) resolve as they do on the host. The UI is on port 8090 (another service has 8080 on Bender).
     network_mode: host
     environment:
-      PORT: "8080"
+      PORT: "8090"
       TZ: Europe/London
     volumes:
       - triptyque-data:/data
