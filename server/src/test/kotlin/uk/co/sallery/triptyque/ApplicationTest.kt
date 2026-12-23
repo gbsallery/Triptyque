@@ -42,6 +42,8 @@ import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.Rooms
+import uk.co.sallery.triptyque.logic.Sleep
+import uk.co.sallery.triptyque.logic.SleepingCanvas
 import uk.co.sallery.triptyque.meural.FakeCloud
 import uk.co.sallery.triptyque.meural.FakeCloud.Flow
 import uk.co.sallery.triptyque.meural.LocalMeural
@@ -128,6 +130,13 @@ class ApplicationTest {
                 Photoprism(PhotoprismStore(dataDir), PhotoprismClient(FakePhotoprism().engine)),
                 devices,
                 cloud.clock,
+            ),
+            sleep = Sleep(
+                rooms,
+                object : SleepingCanvas {
+                    override suspend fun asleep(deviceId: Long) = false
+                    override suspend fun setAsleep(deviceId: Long, asleep: Boolean) {}
+                },
             ),
             webDir = webDir,
         )
@@ -290,6 +299,22 @@ class ApplicationTest {
         assertEquals(HttpStatusCode.NotFound, sendJson("PUT", "/api/devices/2/room", """{"roomId":"nope"}""").status)
         assertEquals(HttpStatusCode.BadRequest, sendJson("PUT", "/api/devices/abc/room", """{"roomId":null}""").status)
         assertEquals(HttpStatusCode.NotFound, client.delete("/api/rooms/nope").status)
+    }
+
+    @Test
+    fun `a room can be put to sleep and woken`() = testApplication {
+        app()
+        val created = Json.parseToJsonElement(postJson("/api/rooms", """{"name":"Hall"}""").bodyAsText()).jsonObject
+        val id = created["id"]!!.jsonPrimitive.content
+        suspend fun asleep() =
+            Json.parseToJsonElement(client.get("/api/rooms").bodyAsText()).jsonArray.single().jsonObject["asleep"]!!.jsonPrimitive.content
+
+        assertEquals("false", asleep())
+        assertEquals(HttpStatusCode.OK, sendJson("PUT", "/api/rooms/$id/sleep", """{"asleep":true}""").status)
+        assertEquals("true", asleep())
+        assertEquals(HttpStatusCode.OK, sendJson("PUT", "/api/rooms/$id/sleep", """{"asleep":false}""").status)
+        assertEquals("false", asleep())
+        assertEquals(HttpStatusCode.NotFound, sendJson("PUT", "/api/rooms/nope/sleep", """{"asleep":true}""").status)
     }
 
     @Test

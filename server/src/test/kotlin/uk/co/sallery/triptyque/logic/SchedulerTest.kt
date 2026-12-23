@@ -572,4 +572,24 @@ class SchedulerTest {
         assertTrue(frames.shown.none { it.second == 11L }, "Sea's portrait item would be ignored by these canvases")
         assertEquals(3, scheduler.view(roomId).collectionSize, "Sea has three items these canvases can show")
     }
+
+    @Test
+    fun `a room that's asleep is sent nothing, and carries on when it wakes`() = runTest {
+        val roomId = room(1)
+        val scheduler = scheduler()
+        scheduler.update(roomId, update())
+        scheduler.tick()
+
+        rooms.setAsleep(roomId, true)
+        clock.seconds += 7200
+        scheduler.tick()
+        assertFailsWith<ScheduleException> { scheduler.advance(roomId) }
+        assertEquals(false, scheduler.rotated(1, "horizontal"))
+        assertEquals(listOf(1L to 10L), frames.shown)
+        assertEquals(null, scheduler.view(roomId).nextChangeAt)
+
+        rooms.setAsleep(roomId, false)
+        scheduler.tick()
+        assertEquals(listOf(1L to 10L, 1L to 12L), frames.shown)
+    }
 }

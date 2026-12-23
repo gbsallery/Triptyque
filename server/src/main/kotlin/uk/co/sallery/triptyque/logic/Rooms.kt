@@ -52,6 +52,12 @@ class Rooms(private val store: RoomStore) {
         rooms.map { if (it.id == id) arranged else it } to arranged
     }
 
+    /** Only notes it: see [Sleep], which tells the canvases. */
+    suspend fun setAsleep(id: String, asleep: Boolean): Room = update { rooms ->
+        val changed = rooms.find(id).copy(asleep = asleep)
+        rooms.map { if (it.id == id) changed else it } to changed
+    }
+
     private suspend fun <T> update(change: (List<Room>) -> Pair<List<Room>, T>): T = lock.withLock {
         val (rooms, result) = change(store.load())
         store.save(rooms)

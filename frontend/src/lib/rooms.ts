@@ -2,7 +2,14 @@ import type { Device } from './api';
 import { orderByName } from './order';
 
 /** `ordered` is true once the user has arranged the room's canvases by hand. */
-export type Room = { id: string; name: string; deviceIds: number[]; ordered?: boolean };
+export type Room = {
+	id: string;
+	name: string;
+	deviceIds: number[];
+	ordered?: boolean;
+	/** Whether its canvases have been told to sleep. */
+	asleep?: boolean;
+};
 
 /** Pseudo-room id for devices that are not in any room. */
 export const UNASSIGNED = 'unassigned';

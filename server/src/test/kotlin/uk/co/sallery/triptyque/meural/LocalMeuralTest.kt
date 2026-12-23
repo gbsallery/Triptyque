@@ -30,6 +30,22 @@ class LocalMeuralTest {
     }
 
     @Test
+    fun `a canvas is put to sleep, woken and asked whether it's asleep`() = runTest {
+        val seen = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            seen += request.url.encodedPath
+            respond("""{"status":"pass","response":true}""")
+        }
+        val local = LocalMeural(engine)
+
+        local.setAsleep("10.0.0.5", true)
+        local.setAsleep("10.0.0.5", false)
+        assertEquals(true, local.asleep("10.0.0.5"))
+
+        assertEquals(listOf("suspend", "resume").map { "/remote/control_command/$it/" } + "/remote/control_check/sleep/", seen)
+    }
+
+    @Test
     fun `a failed status is an error`() = runTest {
         val engine = MockEngine { respond("""{"status":"fail","response":"nope"}""") }
         assertFailsWith<LocalMeuralException> { LocalMeural(engine).swipe("10.0.0.5", Swipe.UP) }

@@ -125,6 +125,16 @@ class LocalMeural(
         command(ip, "control_command/change_gallery/$galleryId")
     }
 
+    /** Turns the canvas's screen off or on. It still answers while it's asleep. */
+    suspend fun setAsleep(ip: String, asleep: Boolean) {
+        command(ip, "control_command/${if (asleep) "suspend" else "resume"}/")
+    }
+
+    /** Whether the canvas's screen is off. One that's waking says it's asleep for a few seconds more. */
+    suspend fun asleep(ip: String): Boolean =
+        (read(ip, "control_check/sleep/") as? JsonPrimitive)?.booleanOrNull
+            ?: throw LocalMeuralException("The canvas at $ip didn't say whether it's asleep", Failure.BAD_RESPONSE)
+
     /** Asks the canvas what it is showing. */
     suspend fun galleryStatus(ip: String): GalleryStatus {
         val status = read(ip, "get_gallery_status_json/") as? JsonObject ?: JsonObject(emptyMap())

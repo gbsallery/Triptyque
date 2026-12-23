@@ -74,6 +74,8 @@ class MeuralFrames(private val devices: Devices) : Frames {
  * and canvases rotate playlists and follow Meural's scheduler by themselves. So while a schedule runs, it turns
  * those off and lengthens the preview (see [HOLD]), re-sending each item before its preview ends; the canvas's
  * own settings are kept and put back when the schedule is switched off.
+ *
+ * It sends nothing to a room that's asleep, so nothing is used up while nobody's looking.
  */
 class Scheduler(
     private val rooms: Rooms,
@@ -183,7 +185,7 @@ class Scheduler(
         val now = clock.instant().epochSecond
         val known = rooms.list().associateBy { it.id }
         for (schedule in file.schedules.filter { it.enabled }) {
-            val room = known[schedule.roomId] ?: continue
+            val room = known[schedule.roomId]?.takeIf { !it.asleep } ?: continue
             val problems = mutableListOf<String>()
             try {
                 step(schedule, room, now, problems)
@@ -400,7 +402,7 @@ class Scheduler(
     suspend fun advance(roomId: String, collection: String? = null): ScheduleView {
         // Checked without the lock, so the request answers at once even while a change is under way; the
         // advance itself waits its turn in the background.
-        room(roomId)
+        if (room(roomId).asleep) throw ScheduleException(ASLEEP)
         if (!scheduleOf(roomId).enabled) throw ScheduleException("Switch the schedule on first")
         if (runOf(roomId)?.held.isNullOrEmpty()) throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
         if (collection != null && collection !in scheduleOf(roomId).collections) {
@@ -420,6 +422,7 @@ class Scheduler(
 
     private suspend fun advanceNow(roomId: String, collection: String? = null): ScheduleView = lock.withLock {
         val room = room(roomId)
+        if (room.asleep) throw ScheduleException(ASLEEP)
         val schedule = scheduleOf(roomId)
         if (!schedule.enabled) throw ScheduleException("Switch the schedule on first")
         val held = runOf(roomId) ?: throw ScheduleException("The schedule hasn't started yet: try again in a few seconds")
@@ -451,6 +454,7 @@ class Scheduler(
         val run = runOf(room.id)?.takeIf { deviceId in it.held } ?: return false
         val turned = run.copy(orientations = run.orientations + (deviceId to orientation))
         save(file.schedules, turned, room.id)
+        if (room.asleep) return false
         val problems = mutableListOf<String>()
         // A turn changes one canvas only, so the room's timer carries on as it was.
         val after = showOn(schedule, room, turned, listOf(deviceId), now, problems, resetTimer = false, mustFit = true)
@@ -547,7 +551,8 @@ class Scheduler(
             collectionSize = byId.values.count { item ->
                 collection in item.collections && run.held.map { run.orientations[it] }.ifEmpty { listOf(null) }.any { fits(item, it) }
             },
-            nextChangeAt = run.lastChangeAt?.plus(schedule.intervalMinutes * 60L),
+            nextChangeAt = run.lastChangeAt?.plus(schedule.intervalMinutes * 60L)
+                .takeIf { rooms.list().firstOrNull { it.id == roomId }?.asleep != true },
             displays = run.displays.map { DisplayStatus(it.deviceId, it.itemId, byId[it.itemId]?.title, byId[it.itemId]?.artist, it.since, run.orientations[it.deviceId]) },
             error = errors[roomId],
         )
@@ -571,6 +576,7 @@ class Scheduler(
         const val TICK_SECONDS = 10L
         const val COUNT_AFTER_SECONDS = 30L
         const val MAX_INTERVAL_MINUTES = 24 * 60
+        private const val ASLEEP = "The canvases are asleep: wake them first"
 
         /** How long Meural keeps an item sent from the cloud up, while a schedule runs. */
         const val HOLD_SECONDS = 3600L

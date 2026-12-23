@@ -44,6 +44,7 @@ import uk.co.sallery.triptyque.logic.NotConnectedException
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.RoomException
 import uk.co.sallery.triptyque.logic.Rooms
+import uk.co.sallery.triptyque.logic.Sleep
 import uk.co.sallery.triptyque.logic.UnknownDeviceException
 import uk.co.sallery.triptyque.meural.MeuralAuthException
 import uk.co.sallery.triptyque.meural.MeuralBlockedException
@@ -56,6 +57,7 @@ import uk.co.sallery.triptyque.models.RoomAssignment
 import uk.co.sallery.triptyque.models.ForgetNetwork
 import uk.co.sallery.triptyque.models.RoomOrder
 import uk.co.sallery.triptyque.models.RoomRequest
+import uk.co.sallery.triptyque.models.RoomSleep
 import uk.co.sallery.triptyque.models.SignInRequest
 
 @Serializable
@@ -75,6 +77,7 @@ fun Application.configureRouting(
     photoprism: Photoprism,
     curation: Curation,
     uploads: PhotoprismUploads,
+    sleep: Sleep,
 ) {
     install(StatusPages) {
         exception<NotConnectedException> { call, e -> call.respond(HttpStatusCode.Conflict, ApiError(e.message!!)) }
@@ -336,6 +339,10 @@ fun Application.configureRouting(
                 patch("/{id}") { call.respond(rooms.rename(call.parameters["id"]!!, call.receive<RoomRequest>().name)) }
                 put("/{id}/order") {
                     call.respond(rooms.reorder(call.parameters["id"]!!, call.receive<RoomOrder>().deviceIds))
+                }
+                // Neo sends this as people come and go. The canvases follow once this has answered.
+                put("/{id}/sleep") {
+                    call.respond(sleep.set(call.parameters["id"]!!, call.receive<RoomSleep>().asleep))
                 }
                 delete("/{id}") {
                     rooms.delete(call.parameters["id"]!!)

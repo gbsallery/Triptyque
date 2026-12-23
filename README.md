@@ -148,6 +148,15 @@ playlists and follow Meural's own scheduler by themselves. While a schedule runs
 sets a one-hour preview, re-sending items before it runs out; switching the schedule off (or moving a
 canvas out of the room) puts the canvas's own settings back.
 
+## Sleep
+
+`PUT /api/rooms/{id}/sleep` with `{"asleep": true}` or `{"asleep": false}` turns the screens of a room's canvases off
+or on, and `GET /api/rooms` says which it was last asked for. It answers at once and the canvases follow, over the local
+network. For two minutes after, and for as long as one can't be reached, Triptyque checks that they did, and tells them
+again if not; then a canvas woken by hand stays awake. A room's schedule sends nothing while it's asleep, and carries on
+when it wakes. The Home page has a button for it, and Neo (the house's home automation) uses it to wake the Dining Room's
+canvases when someone is near them.
+
 ## Photoprism
 
 The **Devices** page can connect a Photoprism server with an app password (create one in Photoprism under

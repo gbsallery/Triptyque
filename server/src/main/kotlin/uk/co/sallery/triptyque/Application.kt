@@ -34,7 +34,10 @@ import uk.co.sallery.triptyque.logic.ThumbnailMaker
 import uk.co.sallery.triptyque.logic.NowShowingService
 import uk.co.sallery.triptyque.logic.ReachabilityMonitor
 import uk.co.sallery.triptyque.logic.Rooms
+import uk.co.sallery.triptyque.logic.Sleep
+import uk.co.sallery.triptyque.logic.SleepingCanvas
 import uk.co.sallery.triptyque.meural.LocalMeural
+import uk.co.sallery.triptyque.meural.LocalMeuralException
 import uk.co.sallery.triptyque.meural.MeuralClient
 import uk.co.sallery.triptyque.meural.MeuralConfig
 import uk.co.sallery.triptyque.meural.NetgearAuth
@@ -115,6 +118,14 @@ fun Application.module() {
         curation.start(this@module)
         scheduler.start(this@module)
     }
+    val sleep = Sleep(
+        rooms,
+        object : SleepingCanvas {
+            private suspend fun ip(deviceId: Long) = ipOf(deviceId) ?: throw LocalMeuralException("Canvas $deviceId isn't on the network")
+            override suspend fun asleep(deviceId: Long) = local.asleep(ip(deviceId))
+            override suspend fun setAsleep(deviceId: Long, asleep: Boolean) = local.setAsleep(ip(deviceId), asleep)
+        },
+    ).also { it.start(this) }
     RotationWatcher(devices, local, onTurn = { id, orientation -> scheduler.rotated(id, orientation) }).also { it.start(this) }
     triptyque(
         allowedHosts = config.property("triptyque.allowedHosts").getList(),
@@ -129,6 +140,7 @@ fun Application.module() {
         photoprism = photoprism,
         curation = curation,
         uploads = uploads,
+        sleep = sleep,
         webDir = config.propertyOrNull("triptyque.webDir")?.getString()?.takeIf { it.isNotBlank() }?.let { Path(it) },
     )
 }
@@ -147,11 +159,12 @@ fun Application.triptyque(
     photoprism: Photoprism,
     curation: Curation,
     uploads: PhotoprismUploads,
+    sleep: Sleep,
     webDir: Path? = null,
 ) {
     configureSerialization()
     configureHttp(allowedHosts)
-    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism, curation, uploads)
+    configureRouting(devices, rooms, control, nowShowing, library, reachability, discover, scheduler, photoprism, curation, uploads, sleep)
     configureWeb(webDir)
 }
 
